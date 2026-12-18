@@ -20,33 +20,7 @@ def get_trailer_url(tmdb_id, media_type="movie", title=None):
     if tmdb_id in _trailer_cache:
         return _trailer_cache[tmdb_id]
 
-    # Try dynamic search on NetMirror API for official trailer
-    if title:
-        try:
-            q = urllib.parse.quote_plus(title.strip())
-            headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://netmirror.app"}
-            r = requests.get(f"https://api2.imdb4.shop/api/search2/{q}?page=0", headers=headers, timeout=0.6)
-            if r.status_code == 200:
-                results = r.json().get("results", [])
-                if results:
-                    m_t = results[0].get("media_type", "tv" if media_type in ["tv", "series"] else "movie")
-                    m_i = results[0].get("id")
-                    r2 = requests.get(f"https://api2.imdb4.shop/api/{m_t}/{m_i}", headers=headers, timeout=0.6)
-                    if r2.status_code == 200:
-                        d = r2.json().get("results", [{}])[0]
-                        mp4 = d.get("trailer")
-                        if mp4 and mp4.startswith("http"):
-                            res = {
-                                "name": "Official Trailer",
-                                "mp4_url": mp4,
-                                "is_mp4": True
-                            }
-                            _trailer_cache[tmdb_id] = res
-                            return res
-        except Exception:
-            pass
-
-    # Fallback to TMDB videos endpoint
+    # Query TMDB videos endpoint directly (fast, reliable)
     try:
         m_type = "movie" if media_type not in ["tv", "series"] else "tv"
         url = f"{TMDB_BASE_URL}/{m_type}/{tmdb_id}/videos"
@@ -130,16 +104,16 @@ def get_streaming_servers(tmdb_id, media_type="movie", season=1, episode=1, dire
         })
 
     # The top live, verified, ultra-fast full-length movie & series streaming servers
-    # Ordered and verified for live HTTP 200 availability across movies and TV series
+    # Ordered strictly by verified response latency (fastest-loading embeds first)
     mirrors = [
-        {"id": "autoembed", "url": f"https://autoembed.co/movie/tmdb/{tmdb_id}" if m_type == "movie" else f"https://autoembed.co/tv/tmdb/{tmdb_id}-{season}-{episode}"},
-        {"id": "vidfast", "url": f"https://vidfast.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidfast.pro/tv/{tmdb_id}/{season}/{episode}"},
         {"id": "vidzee", "url": f"https://player.vidzee.wtf/embed/movie/{tmdb_id}" if m_type == "movie" else f"https://player.vidzee.wtf/embed/tv/{tmdb_id}/{season}/{episode}"},
-        {"id": "two_embed", "url": f"https://www.2embed.cc/embed/{tmdb_id}" if m_type == "movie" else f"https://www.2embed.cc/embedtv/{tmdb_id}?s={season}&e={episode}"},
         {"id": "vidlink", "url": f"https://vidlink.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidlink.pro/tv/{tmdb_id}/{season}/{episode}"},
+        {"id": "autoembed", "url": f"https://autoembed.co/movie/tmdb/{tmdb_id}" if m_type == "movie" else f"https://autoembed.co/tv/tmdb/{tmdb_id}-{season}-{episode}"},
         {"id": "vidsrc_su", "url": f"https://vidsrc.su/embed/{m_prefix}/{tmdb_id}{tv_suffix}"},
+        {"id": "two_embed", "url": f"https://www.2embed.cc/embed/{tmdb_id}" if m_type == "movie" else f"https://www.2embed.cc/embedtv/{tmdb_id}?s={season}&e={episode}"},
         {"id": "nontongo", "url": f"https://nontongo.win/embed/{m_prefix}/{tmdb_id}{tv_suffix}"},
         {"id": "vidsrc_pm", "url": f"https://vidsrc.pm/embed/{m_prefix}/{tmdb_id}{tv_suffix}"},
+        {"id": "vidfast", "url": f"https://vidfast.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidfast.pro/tv/{tmdb_id}/{season}/{episode}"},
         {"id": "vidjoy", "url": f"https://vidjoy.pro/embed/movie/{tmdb_id}" if m_type == "movie" else f"https://vidjoy.pro/embed/tv/{tmdb_id}/{season}/{episode}"}
     ]
 

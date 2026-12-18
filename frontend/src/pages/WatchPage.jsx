@@ -39,13 +39,23 @@ export default function WatchPage() {
   const playerRef = useRef(null);
   const similarRef = useRef(null);
 
+  const loadedIdRef = useRef(null);
+  const slowTimerRef = useRef(null);
+
   useEffect(() => {
     setIframeLoading(true);
     setShowSlowWarning(false);
-    const timer = setTimeout(() => {
+    // Reveal the iframe within 1.8s even if third-party subresources delay window.onload
+    const revealTimer = setTimeout(() => {
+      setIframeLoading(false);
+    }, 1800);
+    slowTimerRef.current = setTimeout(() => {
       setShowSlowWarning(true);
     }, 5500);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(revealTimer);
+      if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
+    };
   }, [activeServer, season, episode, id]);
 
   const handleServerSelect = (idx) => {
@@ -82,17 +92,28 @@ export default function WatchPage() {
   }, [isPlaying, detail?.item?.id, season, episode]);
 
   useEffect(() => {
-    setLoading(true);
+    const isNewTitle = String(loadedIdRef.current) !== String(id);
+    if (isNewTitle) {
+      setLoading(true);
+    }
+    let cancelled = false;
     fetchMovieDetail(id, mediaTypeParam, season, episode)
       .then((data) => {
+        if (cancelled) return;
+        loadedIdRef.current = id;
         setDetail(data);
-        setPlayerMode("servers");
+        if (isNewTitle) {
+          setPlayerMode("servers");
+        }
         const maxServers = data?.streaming_servers?.length || 0;
         if (maxServers > 0) {
           setActiveServer((prev) => (prev >= maxServers ? 0 : prev));
         }
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, [id, mediaTypeParam, season, episode]);
 
   const handleWatchFreeClick = () => {
@@ -398,7 +419,7 @@ export default function WatchPage() {
                   onSwitchServer={handleNextServer}
                 />
               ) : (
-                /* Cinema Multi-Server Embed Iframe (Servers 1-10) */
+                /* Cinema Multi-Server Embed Iframe (Servers 1-9) */
                 <div style={{ position: "relative", width: "100%", height: "100%" }}>
                   {iframeLoading && (
                     <div className="iframe-fast-loader">
@@ -409,21 +430,23 @@ export default function WatchPage() {
                       <div style={{ fontSize: "12px", color: "#38bdf8", marginTop: "4px" }}>
                         ⚡ Optimizing high-speed 1080p stream
                       </div>
-                    {showSlowWarning && (
-                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
-                        <button
-                          type="button"
-                          onClick={handleNextServer}
-                          className="auto-failover-pill"
-                        >
-                          ⚡ Server taking too long? Click to Switch to Server {((activeServer + 1) % (streaming_servers.length || 10)) + 1}
-                        </button>
-                        <span style={{ fontSize: "11px", color: "#94a3b8" }}>
-                          Tip: Different servers host streams from different global CDN locations.
-                        </span>
-                      </div>
-                    )}
                     </div>
+                  )}
+                  {!iframeLoading && showSlowWarning && (
+                    <button
+                      type="button"
+                      onClick={handleNextServer}
+                      className="auto-failover-pill"
+                      style={{
+                        position: "absolute",
+                        top: "12px",
+                        right: "12px",
+                        zIndex: 12,
+                        margin: 0
+                      }}
+                    >
+                      ⚡ Slow? Switch to Server {((activeServer + 1) % (streaming_servers.length || 9)) + 1}
+                    </button>
                   )}
                   <iframe
                     key={`${currentEmbedUrl}-${activeServer}-${season}-${episode}`}
@@ -434,7 +457,11 @@ export default function WatchPage() {
                     loading="eager"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
                     allowFullScreen
-                    onLoad={() => { setIframeLoading(false); setShowSlowWarning(false); }}
+                    onLoad={() => {
+                      if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
+                      setIframeLoading(false);
+                      setShowSlowWarning(false);
+                    }}
                   />
                 </div>
               )}

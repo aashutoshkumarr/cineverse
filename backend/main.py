@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 from fastapi import FastAPI, Query, HTTPException, Body, Header
 from fastapi.middleware.cors import CORSMiddleware
@@ -329,7 +330,6 @@ def get_real_seasons_data(title, media_type="tv", tmdb_id=None):
     if tmdb_id and tmdb_id in _KNOWN_SEASONS:
         return _KNOWN_SEASONS[tmdb_id]
 
-    seasons = []
     if title:
         t_low = title.lower().strip()
         for kid, kseasons in _KNOWN_SEASONS.items():
@@ -337,32 +337,7 @@ def get_real_seasons_data(title, media_type="tv", tmdb_id=None):
             if k_item and k_item.get("title", "").lower().strip() in t_low:
                 return kseasons
 
-        try:
-            q = urllib.parse.quote_plus(title.strip())
-            r = requests.get(f"https://api2.imdb4.shop/api/search2/{q}?page=0", headers=headers_tmdb, timeout=0.6)
-            if r.status_code == 200:
-                res = r.json().get("results", [])
-                if res:
-                    m_type = res[0].get("media_type", "tv")
-                    m_id = res[0].get("id")
-                    r2 = requests.get(f"https://api2.imdb4.shop/api/{m_type}/{m_id}", headers=headers_tmdb, timeout=0.6)
-                    if r2.status_code == 200:
-                        det = r2.json().get("results", [{}])[0]
-                        for s in det.get("season", []):
-                            se_num = s.get("se", 1)
-                            ep_num = s.get("ep") or 8
-                            if se_num > 0:
-                                seasons.append({
-                                    "season": se_num,
-                                    "episodes": ep_num,
-                                    "name": f"Season {se_num}"
-                                })
-        except Exception:
-            pass
-
-    if not seasons and media_type != "movie":
-        seasons = [{"season": 1, "episodes": 8, "name": "Season 1"}]
-    return seasons
+    return [{"season": 1, "episodes": 8, "name": "Season 1"}]
 
 def fetch_tmdb_extended(movie_id, media_type="movie"):
     cache_key = f"{media_type}_{movie_id}"
@@ -375,7 +350,7 @@ def fetch_tmdb_extended(movie_id, media_type="movie"):
             url = f"{api.TMDB_BASE_URL}/{m_type}/{movie_id}"
             params = {
                 "api_key": api.TMDB_API_KEY,
-                "append_to_response": "aggregate_credits,credits,videos"
+                "append_to_response": "aggregate_credits,credits,videos,watch/providers"
             }
             res = requests.get(url, params=params, headers=headers_tmdb, timeout=2.0)
             if res.status_code == 200:
@@ -436,6 +411,14 @@ def fetch_tmdb_extended(movie_id, media_type="movie"):
                 b_path = data.get("backdrop_path")
                 backdrop_url = f"https://image.tmdb.org/t/p/w1280{b_path}" if b_path else None
 
+                wp_results = data.get("watch/providers", {}).get("results", {})
+                wp_region = wp_results.get("IN", wp_results.get("US", {}))
+                watch_providers = [p.get("provider_name") for p in wp_region.get("flatrate", [])[:4] if p.get("provider_name")]
+                if not watch_providers:
+                    watch_providers = [p.get("provider_name") for p in wp_region.get("buy", [])[:3] if p.get("provider_name")]
+                if not watch_providers:
+                    watch_providers = ["Netflix", "Prime Video"]
+
                 res_data = {
                     "title": data.get("title") or data.get("name"),
                     "overview": data.get("overview"),
@@ -447,7 +430,8 @@ def fetch_tmdb_extended(movie_id, media_type="movie"):
                     "trailer": trailer_obj,
                     "detected_type": m_type,
                     "seasons": seasons_from_tmdb,
-                    "backdrop": backdrop_url
+                    "backdrop": backdrop_url,
+                    "watch_providers": watch_providers
                 }
                 _extended_cache[cache_key] = res_data
                 return res_data
@@ -509,8 +493,17 @@ def get_movie_detail(movie_id: int, type: Optional[str] = None, s: Optional[int]
     else:
         media_type = "movie"
     
-    # Try fetching extended TMDB info (cast, trailer, accurate genres, release date, seasons)
-    ext = fetch_tmdb_extended(movie_id, media_type)
+    # Try fetching extended TMDB info & season episodes concurrently when TV series
+    if media_type != "movie":
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            ext_future = pool.submit(fetch_tmdb_extended, movie_id, media_type)
+            season_future = pool.submit(fetch_season_episodes, movie_id, s or 1)
+            ext = ext_future.result()
+            prefetched_season_info = season_future.result()
+    else:
+        ext = fetch_tmdb_extended(movie_id, media_type)
+        prefetched_season_info = None
+
     if ext and ext.get("detected_type"):
         media_type = ext["detected_type"]
     
@@ -544,7 +537,7 @@ def get_movie_detail(movie_id: int, type: Optional[str] = None, s: Optional[int]
     real_tmdb_id = item.get("tmdb_id") or movie_id if item else movie_id
     direct_stream = db.get_video_stream(real_tmdb_id) or stream.get_direct_stream(real_tmdb_id, item.get("title"))
     streaming_servers = stream.get_streaming_servers(real_tmdb_id, media_type, season=s, episode=e, direct_url=direct_stream.get("playback_url") if direct_stream else None)
-    providers = api.fetch_streaming_providers(media_type, movie_id, "IN")
+    providers = ext.get("watch_providers") if (ext and ext.get("watch_providers")) else ["Netflix", "Prime Video"]
     recs = rec.get_ml_recommendations(movie_id, item.get("title"), limit=12)
     history_items = db.get_history(50)
     user_history = next((h for h in history_items if h.get("tmdb_id") == movie_id), None)
@@ -566,7 +559,7 @@ def get_movie_detail(movie_id: int, type: Optional[str] = None, s: Optional[int]
     episodes_info = []
     current_thumbnail = item.get("backdrop") or item.get("poster")
     if media_type != "movie":
-        active_season_info = fetch_season_episodes(movie_id, s or 1)
+        active_season_info = prefetched_season_info if prefetched_season_info is not None else fetch_season_episodes(movie_id, s or 1)
         if active_season_info:
             episodes_info = active_season_info.get("episodes", [])
             s_poster = active_season_info.get("poster")
