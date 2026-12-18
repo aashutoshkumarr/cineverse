@@ -19,7 +19,7 @@ export default function WatchPage() {
       const saved = localStorage.getItem("cineverse_preferred_server");
       if (saved !== null) {
         const idx = parseInt(saved, 10);
-        if (!isNaN(idx) && idx >= 0 && idx < 10) return idx;
+        if (!isNaN(idx) && idx >= 0 && idx < 9) return idx;
       }
     } catch (_) {}
     return 0;
@@ -87,6 +87,10 @@ export default function WatchPage() {
       .then((data) => {
         setDetail(data);
         setPlayerMode("servers");
+        const maxServers = data?.streaming_servers?.length || 0;
+        if (maxServers > 0) {
+          setActiveServer((prev) => (prev >= maxServers ? 0 : prev));
+        }
       })
       .finally(() => setLoading(false));
   }, [id, mediaTypeParam, season, episode]);

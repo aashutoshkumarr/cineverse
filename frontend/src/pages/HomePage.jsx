@@ -27,7 +27,9 @@ export default function HomePage() {
   const [feedPage, setFeedPage] = useState(1);
   const [feedTotalPages, setFeedTotalPages] = useState(1);
   const [feedTotalItems, setFeedTotalItems] = useState(0);
-  const [loadingFeed, setLoadingFeed] = useState(false);
+  const [loadingFeed, setLoadingFeed] = useState(true);
+  const [loadingShelves, setLoadingShelves] = useState(true);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   // Floating Back to Top
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -48,12 +50,15 @@ export default function HomePage() {
 
   // 1. Initial Load: Shelves, Featured Banner, and Initial Continuous Feed (Page 1)
   useEffect(() => {
-    fetchShelves().then((data) => {
-      setShelves(data);
-      if (data.length > 0 && data[0].items.length > 0) {
-        setFeatured(data[0].items[0]);
-      }
-    });
+    setLoadingShelves(true);
+    fetchShelves()
+      .then((data) => {
+        setShelves(data);
+        if (data.length > 0 && data[0].items.length > 0) {
+          setFeatured(data[0].items[0]);
+        }
+      })
+      .finally(() => setLoadingShelves(false));
 
     setLoadingFeed(true);
     fetchMovies(1, 48, "All", "All", "All")
@@ -64,7 +69,7 @@ export default function HomePage() {
         setFeedTotalItems(data.total_items || 0);
       })
       .finally(() => setLoadingFeed(false));
-  }, []);
+  }, [reloadNonce]);
 
   // 2. When Filters Change: Reset to Page 1 and Fetch
   useEffect(() => {
@@ -216,27 +221,57 @@ export default function HomePage() {
       ) : (
         /* If No Filter is Active: Show Curated Shelves + Continuous Discovery Feed (Infinite Scroll) */
         <div>
+          {(loadingShelves || loadingFeed) && shelves.length === 0 && feedMovies.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "80px 20px", color: "#94a3b8" }}>
+              <div className="infinite-scroll-spinner" style={{ margin: "0 auto 14px" }} />
+              <div style={{ fontSize: "16px", fontWeight: "700", color: "#e2e8f0" }}>
+                Loading Cineverse Catalog...
+              </div>
+              <div style={{ fontSize: "13px", color: "#64748b", marginTop: "6px" }}>
+                Connecting to cloud backend (first load may take a few seconds if waking up)
+              </div>
+            </div>
+          ) : !loadingShelves && !loadingFeed && shelves.length === 0 && feedMovies.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "70px 20px", background: "rgba(255,255,255,0.02)", borderRadius: "16px", marginTop: "20px" }}>
+              <h3 style={{ color: "#f8fafc", marginBottom: "8px" }}>Unable to reach catalog server</h3>
+              <p style={{ color: "#94a3b8", marginBottom: "18px", fontSize: "14px" }}>
+                The backend server may still be waking up. Please retry in a moment.
+              </p>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setReloadNonce((n) => n + 1)}
+              >
+                🔄 Retry Connection
+              </button>
+            </div>
+          ) : null}
+
           {shelves.map((shelf) => (
             <MovieShelf key={shelf.id} shelf={shelf} />
           ))}
 
           {/* Continuous Discovery Feed Header */}
-          <div style={{ marginTop: "60px", marginBottom: "25px", borderBottom: "2px solid rgba(255,255,255,0.06)", paddingBottom: "14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h2 style={{ fontSize: "22px", fontWeight: "800", display: "flex", alignItems: "center", gap: "10px" }}>
-              <Compass color="#f97316" />
-              <span>Continuous Discovery Feed</span>
-              <span className="badge-counter" style={{ fontSize: "13px" }}>2,500+ Titles Available</span>
-            </h2>
-            <span style={{ color: "#94a3b8", fontSize: "14px" }}>
-              Scroll down to explore all movies & series automatically
-            </span>
-          </div>
+          {feedMovies.length > 0 && (
+            <>
+              <div style={{ marginTop: "60px", marginBottom: "25px", borderBottom: "2px solid rgba(255,255,255,0.06)", paddingBottom: "14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h2 style={{ fontSize: "22px", fontWeight: "800", display: "flex", alignItems: "center", gap: "10px" }}>
+                  <Compass color="#f97316" />
+                  <span>Continuous Discovery Feed</span>
+                  <span className="badge-counter" style={{ fontSize: "13px" }}>2,500+ Titles Available</span>
+                </h2>
+                <span style={{ color: "#94a3b8", fontSize: "14px" }}>
+                  Scroll down to explore all movies & series automatically
+                </span>
+              </div>
 
-          <div className="movie-grid">
-            {feedMovies.map((item) => (
-              <MovieCard key={item.id} item={item} />
-            ))}
-          </div>
+              <div className="movie-grid">
+                {feedMovies.map((item) => (
+                  <MovieCard key={item.id} item={item} />
+                ))}
+              </div>
+            </>
+          )}
 
           {/* Infinite Scroll Sentinel for Continuous Feed */}
           {feedPage < feedTotalPages && (

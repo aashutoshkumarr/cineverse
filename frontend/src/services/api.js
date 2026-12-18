@@ -4,22 +4,45 @@ const getApiBase = () => {
     return import.meta.env.VITE_API_BASE_URL;
   }
   if (typeof window !== "undefined" && window.location && window.location.hostname) {
-    if (window.location.hostname.includes("vercel.app") || window.location.hostname.includes("onrender.com")) {
-      return "/api";
+    if (window.location.hostname.includes("vercel.app")) {
+      return "https://cineverse-api-2m54.onrender.com/api";
     }
-    // If accessing via local IP (e.g. 192.168.x.x or phone), connect to backend on same host
-    return `http://${window.location.hostname}:8000/api`;
+    if (window.location.hostname.includes("localhost") || window.location.hostname === "127.0.0.1") {
+      return `http://${window.location.hostname}:8000/api`;
+    }
+    return "https://cineverse-api-2m54.onrender.com/api";
   }
-  return "http://127.0.0.1:8000/api";
+  return "https://cineverse-api-2m54.onrender.com/api";
 };
 
 const API_BASE = getApiBase();
 
+async function fetchWithRetry(url, retries = 2, delayMs = 2000) {
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        if (res.status >= 500 && attempt < retries) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          continue;
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return await res.json();
+    } catch (err) {
+      lastError = err;
+      if (attempt < retries) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+  throw lastError;
+}
+
 export async function fetchHealth() {
   try {
-    const res = await fetch(`${API_BASE}/health`);
-    if (!res.ok) throw new Error("Health check failed");
-    return await res.json();
+    return await fetchWithRetry(`${API_BASE}/health`, 1, 1500);
   } catch (err) {
     console.error("fetchHealth error:", err);
     return { status: "offline", total_catalog: 0 };
@@ -35,9 +58,7 @@ export async function fetchMovies(page = 1, limit = 24, country = "All", categor
       category,
       language
     });
-    const res = await fetch(`${API_BASE}/movies?${params}`);
-    if (!res.ok) throw new Error("Failed to fetch movies");
-    return await res.json();
+    return await fetchWithRetry(`${API_BASE}/movies?${params}`, 2, 2000);
   } catch (err) {
     console.error("fetchMovies error:", err);
     return { results: [], total: 0, page, has_more: false };
@@ -46,9 +67,7 @@ export async function fetchMovies(page = 1, limit = 24, country = "All", categor
 
 export async function fetchShelves() {
   try {
-    const res = await fetch(`${API_BASE}/shelves`);
-    if (!res.ok) throw new Error("Failed to fetch shelves");
-    return await res.json();
+    return await fetchWithRetry(`${API_BASE}/shelves`, 2, 2000);
   } catch (err) {
     console.error("fetchShelves error:", err);
     return [];
@@ -57,9 +76,7 @@ export async function fetchShelves() {
 
 export async function searchMovies(q) {
   try {
-    const res = await fetch(`${API_BASE}/search?q=${encodeURIComponent(q)}`);
-    if (!res.ok) throw new Error("Search failed");
-    return await res.json();
+    return await fetchWithRetry(`${API_BASE}/search?q=${encodeURIComponent(q)}`, 1, 1500);
   } catch (err) {
     console.error("searchMovies error:", err);
     return { results: [], count: 0 };
@@ -69,9 +86,7 @@ export async function searchMovies(q) {
 export async function fetchMovieDetail(id, type = "", s = 1, e = 1) {
   try {
     const typeQuery = (type && type !== "null" && type !== "undefined") ? `&type=${type}` : "";
-    const res = await fetch(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}`);
-    if (!res.ok) throw new Error("Failed to fetch movie detail");
-    return await res.json();
+    return await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}`, 2, 2000);
   } catch (err) {
     console.error("fetchMovieDetail error:", err);
     return null;
@@ -82,9 +97,7 @@ export async function fetchRecommendations(id, title) {
   try {
     const params = new URLSearchParams();
     if (title) params.append("title", title);
-    const res = await fetch(`${API_BASE}/recommend/${id}?${params}`);
-    if (!res.ok) throw new Error("Failed to fetch recommendations");
-    return await res.json();
+    return await fetchWithRetry(`${API_BASE}/recommend/${id}?${params}`, 1, 1500);
   } catch (err) {
     console.error("fetchRecommendations error:", err);
     return [];
