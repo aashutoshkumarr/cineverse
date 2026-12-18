@@ -6,6 +6,7 @@ import urllib.parse
 # Include parent directory for api_service
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import api_service as api
+from backend import language_utils as lang_util
 
 TMDB_API_KEY = api.TMDB_API_KEY
 TMDB_BASE_URL = api.TMDB_BASE_URL
@@ -75,9 +76,9 @@ def get_direct_stream(tmdb_id, title=None):
 
     return None
 
-def get_streaming_servers(tmdb_id, media_type="movie", season=1, episode=1, direct_url=None):
+def get_streaming_servers(tmdb_id, media_type="movie", season=1, episode=1, direct_url=None, lang=None, sub=None):
     """
-    Returns 10 high-speed verified streaming servers (Server 1 to Server 10).
+    Returns verified streaming servers (Server 1 to Server 9/10) with optional language/subtitle hints.
     Every server streams the FULL MOVIE or FULL TV EPISODE (never trailers or promo clips).
     Strictly named 'Server 1', 'Server 2', 'Server 3', etc. with no extra text.
     """
@@ -86,10 +87,12 @@ def get_streaming_servers(tmdb_id, media_type="movie", season=1, episode=1, dire
     
     # TV vs Movie URL params
     tv_suffix = f"/{season}/{episode}" if m_type == "tv" else ""
-    two_tv_suffix = f"&s={season}&e={episode}" if m_type == "tv" else ""
-    multi_tv_suffix = f"&s={season}&e={episode}" if m_type == "tv" else ""
-    smash_tv_suffix = f"&season={season}&episode={episode}" if m_type == "tv" else ""
-    dash_tv_suffix = f"-{season}-{episode}" if m_type == "tv" else ""
+    sub_iso = lang_util.lang_to_iso(sub or lang)
+    audio_iso = lang_util.lang_to_iso(lang)
+
+    ds_param = f"?ds_lang={sub_iso}" if sub_iso else ""
+    vidlink_param = f"?sub={sub_iso}" if sub_iso else ""
+    autoembed_param = f"?lang={audio_iso}" if audio_iso else ""
 
     servers = []
 
@@ -107,12 +110,12 @@ def get_streaming_servers(tmdb_id, media_type="movie", season=1, episode=1, dire
     # Ordered strictly by verified response latency (fastest-loading embeds first)
     mirrors = [
         {"id": "vidzee", "url": f"https://player.vidzee.wtf/embed/movie/{tmdb_id}" if m_type == "movie" else f"https://player.vidzee.wtf/embed/tv/{tmdb_id}/{season}/{episode}"},
-        {"id": "vidlink", "url": f"https://vidlink.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidlink.pro/tv/{tmdb_id}/{season}/{episode}"},
-        {"id": "autoembed", "url": f"https://autoembed.co/movie/tmdb/{tmdb_id}" if m_type == "movie" else f"https://autoembed.co/tv/tmdb/{tmdb_id}-{season}-{episode}"},
-        {"id": "vidsrc_su", "url": f"https://vidsrc.su/embed/{m_prefix}/{tmdb_id}{tv_suffix}"},
+        {"id": "vidlink", "url": (f"https://vidlink.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidlink.pro/tv/{tmdb_id}/{season}/{episode}") + vidlink_param},
+        {"id": "autoembed", "url": (f"https://autoembed.co/movie/tmdb/{tmdb_id}" if m_type == "movie" else f"https://autoembed.co/tv/tmdb/{tmdb_id}-{season}-{episode}") + autoembed_param},
+        {"id": "vidsrc_su", "url": f"https://vidsrc.su/embed/{m_prefix}/{tmdb_id}{tv_suffix}{ds_param}"},
         {"id": "two_embed", "url": f"https://www.2embed.cc/embed/{tmdb_id}" if m_type == "movie" else f"https://www.2embed.cc/embedtv/{tmdb_id}?s={season}&e={episode}"},
         {"id": "nontongo", "url": f"https://nontongo.win/embed/{m_prefix}/{tmdb_id}{tv_suffix}"},
-        {"id": "vidsrc_pm", "url": f"https://vidsrc.pm/embed/{m_prefix}/{tmdb_id}{tv_suffix}"},
+        {"id": "vidsrc_pm", "url": f"https://vidsrc.pm/embed/{m_prefix}/{tmdb_id}{tv_suffix}{ds_param}"},
         {"id": "vidfast", "url": f"https://vidfast.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidfast.pro/tv/{tmdb_id}/{season}/{episode}"},
         {"id": "vidjoy", "url": f"https://vidjoy.pro/embed/movie/{tmdb_id}" if m_type == "movie" else f"https://vidjoy.pro/embed/tv/{tmdb_id}/{season}/{episode}"}
     ]

@@ -74,19 +74,22 @@ export async function fetchShelves() {
   }
 }
 
-export async function searchMovies(q) {
+export async function searchMovies(q, lang = "All") {
   try {
-    return await fetchWithRetry(`${API_BASE}/search?q=${encodeURIComponent(q)}`, 1, 1500);
+    const langParam = lang && lang !== "All" ? `&lang=${encodeURIComponent(lang)}` : "";
+    return await fetchWithRetry(`${API_BASE}/search?q=${encodeURIComponent(q)}${langParam}`, 1, 1500);
   } catch (err) {
     console.error("searchMovies error:", err);
     return { results: [], count: 0 };
   }
 }
 
-export async function fetchMovieDetail(id, type = "", s = 1, e = 1) {
+export async function fetchMovieDetail(id, type = "", s = 1, e = 1, lang = "", sub = "") {
   try {
     const typeQuery = (type && type !== "null" && type !== "undefined") ? `&type=${type}` : "";
-    return await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}`, 2, 2000);
+    const langQuery = lang ? `&lang=${encodeURIComponent(lang)}` : "";
+    const subQuery = sub ? `&sub=${encodeURIComponent(sub)}` : "";
+    return await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}${langQuery}${subQuery}`, 2, 2000);
   } catch (err) {
     console.error("fetchMovieDetail error:", err);
     return null;

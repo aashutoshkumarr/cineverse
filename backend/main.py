@@ -21,6 +21,7 @@ import api_service as api
 from backend import database as db
 from backend import recommender as rec
 from backend import streaming_service as stream
+from backend import language_utils as lang_util
 
 app = FastAPI(title="Cineverse API", version="2.0.0")
 
@@ -113,25 +114,35 @@ def get_movies(
     if category and category != "All":
         results = [m for m in results if m.get("category") == category]
     if language and language != "All":
-        results = [m for m in results if language in m.get("languages", [m.get("language")])]
-        
+        target_lang = language.strip().lower()
+        results = [
+            m for m in results
+            if target_lang in [l.lower() for l in lang_util.get_available_languages(m)]
+        ]
+
     total_items = len(results)
     start_idx = (page - 1) * limit
     end_idx = min(start_idx + limit, total_items)
+    page_items = []
+    for m in results[start_idx:end_idx]:
+        enriched = lang_util.enrich_item_languages(m)
+        if language and language != "All":
+            enriched["display_language"] = language
+        page_items.append(enriched)
     
     return {
         "page": page,
         "limit": limit,
         "total_items": total_items,
         "total_pages": max(1, (total_items + limit - 1) // limit),
-        "results": results[start_idx:end_idx]
+        "results": page_items
     }
 
 @app.get("/api/shelves")
 def get_shelves():
     """Returns curated shelves for the Netflix/NetMirror home view with ML & Resume integration."""
     def take(items, n=10):
-        return items[:n]
+        return [lang_util.enrich_item_languages(m) for m in items[:n]]
 
     shelves = []
 
@@ -208,7 +219,7 @@ def get_shelves():
     return shelves
 
 @app.get("/api/search")
-def search(q: str = Query(..., min_length=1)):
+def search(q: str = Query(..., min_length=1), lang: Optional[str] = "All"):
     clean_q = q.strip().lower()
     # 1. Search local catalog first (instantaneous)
     local_matches = [m for m in CATALOG if clean_q in m.get("clean_title", "").lower() or clean_q in m.get("title", "").lower()]
@@ -220,15 +231,27 @@ def search(q: str = Query(..., min_length=1)):
     merged = []
     seen = set()
     for m in local_matches:
-        merged.append(m)
+        enriched = lang_util.enrich_item_languages(m)
+        merged.append(enriched)
         seen.add(m.get("title", "").lower())
         
     for m in tmdb_matches:
         if m.get("title", "").lower() not in seen:
             seen.add(m.get("title", "").lower())
-            merged.append(m)
+            merged.append(lang_util.enrich_item_languages(m))
+
+    if lang and lang != "All":
+        target_lang = lang.strip().lower()
+        filtered = []
+        for m in merged:
+            avail = [l.lower() for l in m.get("languages", [])]
+            if target_lang in avail:
+                copy_m = dict(m)
+                copy_m["display_language"] = lang
+                filtered.append(copy_m)
+        merged = filtered
             
-    return {"query": q, "count": len(merged), "results": merged[:30]}
+    return {"query": q, "lang": lang, "count": len(merged), "results": merged[:30]}
 
 import requests
 import time
@@ -472,7 +495,14 @@ def fetch_season_episodes(tv_id: int, season_num: int):
     return None
 
 @app.get("/api/movie/{movie_id}")
-def get_movie_detail(movie_id: int, type: Optional[str] = None, s: Optional[int] = 1, e: Optional[int] = 1):
+def get_movie_detail(
+    movie_id: int,
+    type: Optional[str] = None,
+    s: Optional[int] = 1,
+    e: Optional[int] = 1,
+    lang: Optional[str] = None,
+    sub: Optional[str] = None
+):
     # Find in local catalog
     item = next((m for m in CATALOG if m.get("id") == movie_id), None)
     
@@ -531,12 +561,21 @@ def get_movie_detail(movie_id: int, type: Optional[str] = None, s: Optional[int]
     if "release_date" not in item:
         item["release_date"] = format_release_date(item.get("year", "2024") + "-01-01")
         
+    item = lang_util.enrich_item_languages(item)
     cast = ext.get("cast", []) if ext else []
     trailer = ext.get("trailer") if ext and ext.get("trailer") else stream.get_trailer_url(movie_id, media_type, title=item.get("title"))
     # Authorized Direct Stream (Video.js, HLS/MP4/Cloudflare Stream, Internet Archive)
     real_tmdb_id = item.get("tmdb_id") or movie_id if item else movie_id
     direct_stream = db.get_video_stream(real_tmdb_id) or stream.get_direct_stream(real_tmdb_id, item.get("title"))
-    streaming_servers = stream.get_streaming_servers(real_tmdb_id, media_type, season=s, episode=e, direct_url=direct_stream.get("playback_url") if direct_stream else None)
+    streaming_servers = stream.get_streaming_servers(
+        real_tmdb_id,
+        media_type,
+        season=s,
+        episode=e,
+        direct_url=direct_stream.get("playback_url") if direct_stream else None,
+        lang=lang,
+        sub=sub
+    )
     providers = ext.get("watch_providers") if (ext and ext.get("watch_providers")) else ["Netflix", "Prime Video"]
     recs = rec.get_ml_recommendations(movie_id, item.get("title"), limit=12)
     history_items = db.get_history(50)
@@ -602,6 +641,10 @@ def get_movie_detail(movie_id: int, type: Optional[str] = None, s: Optional[int]
         "episodes_info": episodes_info,
         "current_thumbnail": current_thumbnail,
         "genres": item.get("genres", ["Movie"]),
+        "available_languages": item.get("languages", ["English", "Hindi"]),
+        "available_subtitles": item.get("subtitles", lang_util.DEFAULT_SUBTITLES),
+        "selected_language": lang or item.get("language") or "English",
+        "selected_subtitle": sub or "English",
         "cast": cast,
         "direct_stream": direct_stream,
         "resume_seconds": resume_seconds,

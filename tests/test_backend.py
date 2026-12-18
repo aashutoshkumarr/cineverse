@@ -14,6 +14,7 @@ from backend import main as app_module
 from backend import database as db
 from backend import recommender as rec
 from backend import streaming_service as stream
+from backend import language_utils as lang_util
 
 class TestCineverseBackend(unittest.TestCase):
 
@@ -30,6 +31,21 @@ class TestCineverseBackend(unittest.TestCase):
         # Test TV servers with season and episode params
         tv_servers = stream.get_streaming_servers(tmdb_id=114472, media_type="tv", season=2, episode=3)
         self.assertIn("114472/2/3", tv_servers[0]["url"])
+
+        # Test multi-language and subtitle query parameters on servers
+        hi_servers = stream.get_streaming_servers(tmdb_id=299536, media_type="movie", lang="Hindi", sub="Indonesian")
+        self.assertTrue(any("ds_lang=id" in s["url"] for s in hi_servers))
+        self.assertTrue(any("sub=id" in s["url"] for s in hi_servers))
+        self.assertTrue(any("lang=hi" in s["url"] for s in hi_servers))
+
+    def test_multilanguage_enrichment(self):
+        sample = {"id": 299536, "title": "Avengers: Infinity War", "country": "USA", "category": "Hollywood", "languages": ["English", "English"]}
+        enriched = lang_util.enrich_item_languages(sample)
+        self.assertIn("English", enriched["languages"])
+        self.assertIn("Hindi", enriched["languages"])
+        self.assertIn("Indonesian", enriched["languages"])
+        self.assertEqual(len(enriched["languages"]), len(set(enriched["languages"])))
+        self.assertGreaterEqual(len(enriched["subtitles"]), 5)
 
     def test_recommender_system(self):
         status = rec.get_recommender_status()

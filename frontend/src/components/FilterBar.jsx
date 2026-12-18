@@ -2,7 +2,19 @@ import React from "react";
 
 const COUNTRIES = ["All", "India", "USA", "Japan", "Korea", "China", "UK", "Bangladesh"];
 const CATEGORIES = ["All", "Animation", "Anime", "Hindi", "Hollywood", "Telugu", "Tamil", "Malayalam", "K-Drama", "C-Drama"];
-const LANGUAGES = ["All", "Hindi", "English"];
+const LANGUAGES = [
+  "All",
+  "Hindi",
+  "English",
+  "Indonesian",
+  "Tamil",
+  "Telugu",
+  "Malayalam",
+  "Korean",
+  "Japanese",
+  "Chinese",
+  "Spanish"
+];
 
 export default function FilterBar({
   selectedCountry,

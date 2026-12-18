@@ -4,15 +4,19 @@ import { fetchMovieDetail, addToWatchlist, addToHistory, updatePlaybackProgress 
 import MovieCard from "../components/MovieCard";
 import TrailerPlayer from "../components/TrailerPlayer";
 import VideoPlayer from "../components/VideoPlayer";
-import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe } from "lucide-react";
+import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe, Subtitles, Download } from "lucide-react";
 
 export default function WatchPage() {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const mediaTypeParam = searchParams.get("type");
+  const langParam = searchParams.get("lang") || "";
+  const subParam = searchParams.get("sub") || "";
 
   const [season, setSeason] = useState(1);
   const [episode, setEpisode] = useState(1);
+  const [selectedLang, setSelectedLang] = useState(langParam);
+  const [selectedSub, setSelectedSub] = useState(subParam || langParam || "English");
   
   const getInitialServer = () => {
     try {
@@ -71,6 +75,10 @@ export default function WatchPage() {
     const watchFlag = searchParams.get("watch") === "1" || searchParams.get("play") === "true";
     setIsWatchMode(watchFlag);
     if (watchFlag) setIsPlaying(true);
+    const l = searchParams.get("lang") || "";
+    const s = searchParams.get("sub") || "";
+    if (l) setSelectedLang(l);
+    if (s) setSelectedSub(s);
   }, [searchParams]);
 
   // Record in watch history only when playback actually starts or is active (not on passive detail browsing)
@@ -97,13 +105,16 @@ export default function WatchPage() {
       setLoading(true);
     }
     let cancelled = false;
-    fetchMovieDetail(id, mediaTypeParam, season, episode)
+    fetchMovieDetail(id, mediaTypeParam, season, episode, selectedLang, selectedSub)
       .then((data) => {
         if (cancelled) return;
         loadedIdRef.current = id;
         setDetail(data);
         if (isNewTitle) {
           setPlayerMode("servers");
+          if (!langParam && data?.selected_language) {
+            setSelectedLang(data.selected_language);
+          }
         }
         const maxServers = data?.streaming_servers?.length || 0;
         if (maxServers > 0) {
@@ -114,7 +125,7 @@ export default function WatchPage() {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [id, mediaTypeParam, season, episode]);
+  }, [id, mediaTypeParam, season, episode, selectedLang, selectedSub]);
 
   const handleWatchFreeClick = () => {
     setIsWatchMode(true);
@@ -147,7 +158,7 @@ export default function WatchPage() {
         poster: detail.item.poster,
         year: detail.item.year,
         rating: detail.item.rating,
-        media_type: mediaType
+        media_type: effectiveMediaType
       });
       setAdded(true);
       setTimeout(() => setAdded(false), 2500);
@@ -185,7 +196,44 @@ export default function WatchPage() {
     );
   }
 
-  const { item, streaming_servers = [], direct_stream, trailer, cast = [], genres = [], recommendations = [], seasons = [], media_type, episodes_info = [], current_thumbnail, resume_seconds = 0 } = detail || {};
+  const {
+    item,
+    streaming_servers = [],
+    direct_stream,
+    trailer,
+    cast = [],
+    genres = [],
+    available_languages = ["English", "Hindi", "Indonesian"],
+    available_subtitles = ["English", "Hindi", "Indonesian", "Spanish", "Korean", "Japanese", "Arabic", "French"],
+    recommendations = [],
+    seasons = [],
+    media_type,
+    episodes_info = [],
+    current_thumbnail,
+    resume_seconds = 0
+  } = detail || {};
+
+  const activeLanguage = selectedLang || item?.language || available_languages[0] || "English";
+
+  const handleLanguageChange = (langName) => {
+    setSelectedLang(langName);
+    setIframeLoading(true);
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set("lang", langName);
+      return p;
+    });
+  };
+
+  const handleSubtitleChange = (subName) => {
+    setSelectedSub(subName);
+    setIframeLoading(true);
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set("sub", subName);
+      return p;
+    });
+  };
   const ratingVal = parseFloat(item?.rating || 7.5);
   const currentEmbedUrl = streaming_servers[activeServer]?.url || streaming_servers[0]?.url || "";
   const directStreamUrl = direct_stream?.playback_url || null;
@@ -338,6 +386,97 @@ export default function WatchPage() {
                 ↗ Open Tab
               </a>
             )}
+          </div>
+
+          {/* 2B. Multi-Language Audio & Subtitles Control Bar */}
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+            flexWrap: "wrap",
+            marginBottom: "12px",
+            background: "rgba(15, 23, 42, 0.85)",
+            padding: "8px 12px",
+            borderRadius: "8px",
+            border: "1px solid rgba(56, 189, 248, 0.18)"
+          }}>
+            {/* Audio Track Selector */}
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: "700", color: "#38bdf8", marginRight: "4px" }}>
+                <Globe size={14} /> Audio:
+              </span>
+              {available_languages.map((langName) => (
+                <button
+                  key={langName}
+                  type="button"
+                  onClick={() => handleLanguageChange(langName)}
+                  style={{
+                    padding: "4px 10px",
+                    fontSize: "12px",
+                    fontWeight: "700",
+                    borderRadius: "14px",
+                    cursor: "pointer",
+                    background: activeLanguage.toLowerCase() === langName.toLowerCase() ? "#e11d48" : "rgba(255,255,255,0.06)",
+                    color: "#ffffff",
+                    border: activeLanguage.toLowerCase() === langName.toLowerCase() ? "1px solid #fb7185" : "1px solid rgba(255,255,255,0.12)",
+                    transition: "all 0.15s"
+                  }}
+                >
+                  {langName}
+                </button>
+              ))}
+            </div>
+
+            {/* Subtitles Selector + SRT Download */}
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: "700", color: "#00e676" }}>
+                <Subtitles size={14} /> Subtitles (CC):
+              </span>
+              <select
+                value={selectedSub}
+                onChange={(e) => handleSubtitleChange(e.target.value)}
+                style={{
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                  border: "1px solid rgba(255,255,255,0.2)",
+                  borderRadius: "6px",
+                  padding: "4px 8px",
+                  fontSize: "12px",
+                  fontWeight: "600",
+                  cursor: "pointer"
+                }}
+              >
+                <option value="Off">Off</option>
+                {available_subtitles.map((subName) => (
+                  <option key={subName} value={subName}>
+                    {subName}
+                  </option>
+                ))}
+              </select>
+
+              <a
+                href={`https://www.opensubtitles.org/en/search2/sublanguageid-all/moviename-${encodeURIComponent(item.title)}`}
+                target="_blank"
+                rel="noreferrer noopener"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  fontSize: "11.5px",
+                  fontWeight: "700",
+                  color: "#cbd5e1",
+                  background: "rgba(255,255,255,0.06)",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  padding: "4px 9px",
+                  borderRadius: "6px",
+                  textDecoration: "none"
+                }}
+                title="Search external .SRT / .VTT subtitles"
+              >
+                <Download size={12} /> SRT Subs
+              </a>
+            </div>
           </div>
 
 
@@ -692,9 +831,54 @@ export default function WatchPage() {
               </div>
 
               {/* Release Date */}
-              <div style={{ fontSize: "15px", color: "#cbd5e1", marginBottom: "20px" }}>
+              <div style={{ fontSize: "15px", color: "#cbd5e1", marginBottom: "14px" }}>
                 <span style={{ color: "#94a3b8", fontWeight: "600" }}>Release Date: </span>
                 <span>{item.release_date || item.year}</span>
+              </div>
+
+              {/* Multi-Language Audio & Subtitles Availability on Details Screen */}
+              <div style={{ marginBottom: "20px", padding: "12px 14px", background: "rgba(255,255,255,0.03)", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.08)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "8px" }}>
+                  <span style={{ color: "#38bdf8", fontWeight: "700", fontSize: "13px", display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                    <Globe size={14} /> Audio Languages:
+                  </span>
+                  {available_languages.map((langName) => (
+                    <button
+                      key={langName}
+                      type="button"
+                      onClick={() => {
+                        setSelectedLang(langName);
+                        setIsWatchMode(true);
+                        setIsPlaying(true);
+                        setSearchParams((prev) => {
+                          const p = new URLSearchParams(prev);
+                          p.set("watch", "1");
+                          p.set("lang", langName);
+                          return p;
+                        });
+                        window.scrollTo({ top: 0, behavior: "instant" });
+                      }}
+                      style={{
+                        background: activeLanguage.toLowerCase() === langName.toLowerCase() ? "#e11d48" : "rgba(255,255,255,0.07)",
+                        color: "#ffffff",
+                        border: "1px solid rgba(255,255,255,0.14)",
+                        borderRadius: "14px",
+                        padding: "3px 10px",
+                        fontSize: "12px",
+                        fontWeight: "700",
+                        cursor: "pointer"
+                      }}
+                      title={`Watch in ${langName}`}
+                    >
+                      ▶ {langName}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ fontSize: "12.5px", color: "#94a3b8", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                  <Subtitles size={14} color="#00e676" />
+                  <span style={{ color: "#00e676", fontWeight: "700" }}>Subtitles (CC):</span>
+                  <span>{available_subtitles.join(" • ")}</span>
+                </div>
               </div>
 
               {/* Watchlist Action */}
