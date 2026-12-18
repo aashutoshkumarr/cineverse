@@ -9,7 +9,13 @@
   <p><b>Next-Generation Cinema & TV Series Streaming Platform with Hybrid ML Recommendations</b></p>
 
   <p>
-    🚀 <b>Live Local Access URL:</b> 
+    🌐 <b>Live Production Web App (Vercel):</b> 
+    <a href="https://cineverse-teal-omega.vercel.app"><b><code>https://cineverse-teal-omega.vercel.app</code></b></a>
+    <br/>
+    ⚡ <b>Live Cloud Backend API (Render):</b> 
+    <a href="https://cineverse-api-2m54.onrender.com/api/health"><b><code>https://cineverse-api-2m54.onrender.com</code></b></a>
+    <br/>
+    💻 <b>Local Dev Access URL:</b> 
     <a href="http://localhost:3001"><b><code>http://localhost:3001</code></b></a>
   </p>
 

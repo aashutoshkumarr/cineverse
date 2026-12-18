@@ -594,6 +594,10 @@ body {
   margin-bottom: 40px;
 }
 
+.movie-grid .movie-card {
+  min-width: 0;
+}
+
 @media (max-width: 1200px) {
   .movie-grid { grid-template-columns: repeat(4, 1fr); }
   .movie-card { flex: 0 0 calc(100% / 5 - 14px); }
@@ -614,14 +618,19 @@ body {
     padding: 0 20px;
     font-size: 14px;
   }
-  .movie-grid { grid-template-columns: repeat(3, 1fr); }
-  .movie-card { flex: 0 0 calc(100% / 3 - 10px); }
-  .hero-banner { height: 400px; padding: 24px; }
-  .hero-title { font-size: 28px; }
+  .movie-grid { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .movie-card { flex: 0 0 calc(100% / 3 - 10px); min-width: 140px; }
+  .movie-grid .movie-card { min-width: 0; }
+  .scroll-arrow.left { left: 4px; }
+  .scroll-arrow.right { right: 4px; }
+  .hero-banner { height: 380px; padding: 20px; }
+  .hero-title { font-size: 26px; }
 }
 @media (max-width: 480px) {
-  .movie-grid { grid-template-columns: repeat(2, 1fr); }
-  .movie-card { flex: 0 0 calc(100% / 2 - 8px); }
+  .container { padding: 0 14px; }
+  .movie-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .movie-card { flex: 0 0 calc(50% - 8px); min-width: 135px; }
+  .movie-grid .movie-card { min-width: 0; }
 }
 
 /* Cinema Watch Page */

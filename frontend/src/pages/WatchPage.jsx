@@ -585,7 +585,7 @@ export default function WatchPage() {
             </div>
 
             {/* Right Info */}
-            <div style={{ flex: 1, minWidth: "300px" }}>
+            <div style={{ flex: 1, minWidth: "min(300px, 100%)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "20px", flexWrap: "wrap", marginBottom: "14px" }}>
                 <h1 style={{ fontSize: "36px", fontWeight: "900", color: "#ffffff", margin: 0, letterSpacing: "-0.5px" }}>
                   {item.title}
