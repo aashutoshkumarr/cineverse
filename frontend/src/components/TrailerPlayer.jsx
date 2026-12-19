@@ -185,7 +185,6 @@ export default function TrailerPlayer({ trailer, poster, title }) {
               border: "none",
               display: "block"
             }}
-            sandbox="allow-scripts allow-same-origin allow-presentation"
             referrerPolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen

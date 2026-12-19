@@ -111,7 +111,7 @@ export default function WatchPage() {
   };
 
   const [activeServer, setActiveServer] = useState(getInitialServer);
-  const [adShieldEnabled, setAdShieldEnabled] = useState(true);
+  const [strictSandbox, setStrictSandbox] = useState(false);
   const [iframeLoading, setIframeLoading] = useState(true);
   const [showSlowWarning, setShowSlowWarning] = useState(false);
   const [playerMode, setPlayerMode] = useState("servers"); // Default to 10 Servers
@@ -144,7 +144,7 @@ export default function WatchPage() {
       clearTimeout(revealTimer);
       if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
     };
-  }, [activeServer, season, episode, id, adShieldEnabled]);
+  }, [activeServer, season, episode, id, strictSandbox]);
 
   const handleServerSelect = (idx) => {
     setActiveServer(idx);
@@ -490,7 +490,7 @@ export default function WatchPage() {
             <button
               type="button"
               onClick={() => {
-                setAdShieldEnabled((prev) => !prev);
+                setStrictSandbox((prev) => !prev);
                 setIframeLoading(true);
               }}
               style={{
@@ -499,17 +499,17 @@ export default function WatchPage() {
                 fontWeight: "700",
                 borderRadius: "6px",
                 cursor: "pointer",
-                background: adShieldEnabled ? "rgba(0, 230, 118, 0.14)" : "rgba(255,255,255,0.06)",
-                color: adShieldEnabled ? "#00e676" : "#94a3b8",
-                border: adShieldEnabled ? "1px solid rgba(0, 230, 118, 0.45)" : "1px solid rgba(255,255,255,0.12)",
+                background: strictSandbox ? "rgba(0, 230, 118, 0.14)" : "rgba(255,255,255,0.06)",
+                color: strictSandbox ? "#00e676" : "#94a3b8",
+                border: strictSandbox ? "1px solid rgba(0, 230, 118, 0.45)" : "1px solid rgba(255,255,255,0.12)",
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "5px"
               }}
-              title="Blocks forced pop-up ads & unwanted tab redirects inside video mirrors"
+              title="Off by default so video players never show 'Please Disable Sandbox'. Enable only if you want experimental iframe sandboxing."
             >
               <Shield size={13} />
-              <span>Ad-Shield: {adShieldEnabled ? "ON" : "OFF"}</span>
+              <span>Strict Sandbox: {strictSandbox ? "ON" : "OFF"}</span>
             </button>
 
             {safeEmbedUrl && (
@@ -536,7 +536,7 @@ export default function WatchPage() {
           <div style={{ fontSize: "12px", color: "#94a3b8", marginBottom: "8px", paddingLeft: "4px", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <span>
               <strong style={{ color: "#38bdf8" }}>Playing Server {activeServer + 1}:</strong>{" "}
-              If an episode buffers or doesn&apos;t start in 3s, tap <strong style={{ color: "#facc15" }}>Server 2 / 3</strong> above (or toggle <strong style={{ color: "#00e676" }}>Ad-Shield</strong> if a mirror needs it).
+              If an episode buffers or doesn&apos;t start in 3s, tap <strong style={{ color: "#facc15" }}>Server 2 / 3</strong> above.
             </span>
           </div>
 
@@ -773,11 +773,11 @@ export default function WatchPage() {
                   )}
                   {safeEmbedUrl ? (
                     <iframe
-                      key={`${safeEmbedUrl}-${activeServer}-${season}-${episode}-${adShieldEnabled}`}
+                      key={`${safeEmbedUrl}-${activeServer}-${season}-${episode}-${strictSandbox}`}
                       src={safeEmbedUrl}
                       title={item.title}
                       style={{ width: "100%", height: "100%", border: "none", display: "block" }}
-                      sandbox={(adShieldEnabled && (streaming_servers[activeServer]?.sandbox_safe !== false)) ? "allow-scripts allow-same-origin allow-forms allow-presentation" : undefined}
+                      sandbox={strictSandbox ? "allow-scripts allow-same-origin allow-forms allow-presentation" : undefined}
                       referrerPolicy="no-referrer"
                       loading="eager"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
