@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { LayoutGrid, Globe } from "lucide-react";
 import MovieCard from "../components/MovieCard";
-import { searchMovies } from "../services/api";
+import { searchMovies, saveRecentSearch } from "../services/api";
 
 const SEARCH_LANGUAGES = [
   "All",
@@ -33,7 +33,9 @@ export default function SearchPage() {
     setLoading(true);
     searchMovies(q.trim(), selectedLang)
       .then((data) => {
-        setResults(data.results || []);
+        const list = data.results || [];
+        setResults(list);
+        saveRecentSearch(q.trim(), list);
       })
       .catch((err) => {
         console.error("Search error:", err);

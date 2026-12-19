@@ -123,11 +123,75 @@ export async function fetchRecommendations(id, title) {
   try {
     const params = new URLSearchParams();
     if (title) params.append("title", title);
-    return await fetchWithRetry(`${API_BASE}/recommend/${id}?${params}`, 1, 1500);
+    const data = await fetchWithRetry(`${API_BASE}/recommend/${id}?${params}`, 1, 1500);
+    if (Array.isArray(data)) return data;
+    return Array.isArray(data?.results) ? data.results : [];
   } catch (err) {
     console.error("fetchRecommendations error:", err);
     return [];
   }
+}
+
+export function saveRecentSearch(query, items = []) {
+  try {
+    const cleanQ = String(query || "").trim();
+    if (!cleanQ) return;
+    const compactItems = (Array.isArray(items) ? items : [])
+      .filter((m) => m && m.id && m.poster)
+      .slice(0, 5)
+      .map((m) => ({
+        id: m.id,
+        title: m.title || m.clean_title,
+        poster: m.poster,
+        backdrop: m.backdrop || null,
+        overview: m.overview || "",
+        rating: m.rating || 7.5,
+        year: m.year || "2024",
+        country: m.country || "International",
+        media_type: m.media_type || "movie",
+        category: m.category || ""
+      }));
+    localStorage.setItem(
+      "cineverse_recent_search",
+      JSON.stringify({ query: cleanQ, items: compactItems, updatedAt: Date.now() })
+    );
+  } catch (_) {}
+}
+
+export function saveRecentInteraction(item, reason = "played") {
+  try {
+    if (!item || !item.id) return;
+    const snapshot = {
+      id: item.id,
+      tmdb_id: item.tmdb_id || item.id,
+      title: item.title || item.clean_title || "Featured Title",
+      poster: item.poster || "",
+      backdrop: item.backdrop || null,
+      overview: item.overview || "",
+      rating: item.rating || 7.5,
+      year: item.year || "2024",
+      country: item.country || "International",
+      media_type: item.media_type || "movie",
+      category: item.category || "",
+      reason,
+      updatedAt: Date.now()
+    };
+    localStorage.setItem("cineverse_recent_interaction", JSON.stringify(snapshot));
+  } catch (_) {}
+}
+
+export function getPersonalHeroSignals() {
+  let recentInteraction = null;
+  let recentSearch = null;
+  try {
+    const rawInt = localStorage.getItem("cineverse_recent_interaction");
+    if (rawInt) recentInteraction = JSON.parse(rawInt);
+  } catch (_) {}
+  try {
+    const rawSearch = localStorage.getItem("cineverse_recent_search");
+    if (rawSearch) recentSearch = JSON.parse(rawSearch);
+  } catch (_) {}
+  return { recentInteraction, recentSearch };
 }
 
 export async function fetchWatchlist() {
@@ -212,6 +276,10 @@ export async function updatePlaybackProgress(tmdbId, progressSeconds, durationSe
 }
 
 export async function clearHistory() {
+  try {
+    localStorage.removeItem("cineverse_recent_interaction");
+    localStorage.removeItem("cineverse_recent_search");
+  } catch (_) {}
   try {
     const res = await fetch(`${API_BASE}/history`, {
       method: "DELETE",

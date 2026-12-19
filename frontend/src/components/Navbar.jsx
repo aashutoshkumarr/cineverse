@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Search, Film, Bookmark, Clock, X } from "lucide-react";
-import { searchMovies, fetchWatchlist, fetchHistory } from "../services/api";
+import { searchMovies, fetchWatchlist, fetchHistory, saveRecentSearch, saveRecentInteraction } from "../services/api";
 
 export default function Navbar() {
   const [query, setQuery] = useState("");
@@ -34,7 +34,11 @@ export default function Navbar() {
       setIsSearching(true);
       try {
         const data = await searchMovies(query);
-        setResults(data.results || []);
+        const list = data.results || [];
+        setResults(list);
+        if (list.length > 0) {
+          saveRecentSearch(query, list);
+        }
         // Only show dropdown if input is currently focused AND not on /search page
         if (document.activeElement === inputRef.current && location.pathname !== "/search") {
           setShowDropdown(true);
@@ -61,6 +65,7 @@ export default function Navbar() {
   }, []);
 
   const handleSelect = (item) => {
+    saveRecentInteraction(item, "searched");
     setShowDropdown(false);
     setQuery("");
     inputRef.current?.blur();
@@ -70,6 +75,7 @@ export default function Navbar() {
   const handleSubmit = (e) => {
     e?.preventDefault();
     if (!query.trim()) return;
+    saveRecentSearch(query.trim(), results);
     setShowDropdown(false);
     inputRef.current?.blur();
     navigate(`/search?q=${encodeURIComponent(query.trim())}`);

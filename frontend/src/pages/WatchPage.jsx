@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
-import { fetchMovieDetail, addToWatchlist, addToHistory, updatePlaybackProgress } from "../services/api";
+import { fetchMovieDetail, addToWatchlist, addToHistory, updatePlaybackProgress, saveRecentInteraction } from "../services/api";
 import MovieCard from "../components/MovieCard";
 import TrailerPlayer from "../components/TrailerPlayer";
 import VideoPlayer from "../components/VideoPlayer";
@@ -109,6 +109,7 @@ export default function WatchPage() {
   // Record in watch history only when playback actually starts or is active (not on passive detail browsing)
   useEffect(() => {
     if (isPlaying && detail?.item) {
+      saveRecentInteraction(detail.item, "played");
       addToHistory({
         id: detail.item.id,
         title: detail.item.title,
@@ -135,6 +136,9 @@ export default function WatchPage() {
         if (cancelled) return;
         loadedIdRef.current = id;
         setDetail(data);
+        if (data?.item) {
+          saveRecentInteraction(data.item, isPlaying ? "played" : "viewed");
+        }
         if (isNewTitle) {
           setPlayerMode("servers");
           if (!langParam && data?.selected_language) {

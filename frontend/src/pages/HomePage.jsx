@@ -3,12 +3,12 @@ import HeroBanner from "../components/HeroBanner";
 import FilterBar from "../components/FilterBar";
 import MovieShelf from "../components/MovieShelf";
 import MovieCard from "../components/MovieCard";
-import { fetchShelves, fetchMovies } from "../services/api";
+import { fetchShelves, fetchMovies, fetchHistory, fetchRecommendations, getPersonalHeroSignals } from "../services/api";
 import { Compass, ArrowUp } from "lucide-react";
 
 export default function HomePage() {
   const [shelves, setShelves] = useState([]);
-  const [featured, setFeatured] = useState(null);
+  const [heroSlides, setHeroSlides] = useState([]);
 
   // Filters
   const [country, setCountry] = useState("All");
@@ -48,27 +48,161 @@ export default function HomePage() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // 1. Initial Load: Shelves, Featured Banner, and Initial Continuous Feed (Page 1)
+  // 1. Initial Load: Personalized Rotating Hero Spotlight, Shelves, and Initial Feed
   useEffect(() => {
+    let cancelled = false;
     setLoadingShelves(true);
-    fetchShelves()
-      .then((data) => {
-        setShelves(data);
-        if (data.length > 0 && data[0].items.length > 0) {
-          setFeatured(data[0].items[0]);
+
+    Promise.allSettled([fetchShelves(), fetchHistory()])
+      .then(([shelvesRes, historyRes]) => {
+        if (cancelled) return;
+        const shelfList = shelvesRes.status === "fulfilled" && Array.isArray(shelvesRes.value) ? shelvesRes.value : [];
+        const historyList = historyRes.status === "fulfilled" && Array.isArray(historyRes.value) ? historyRes.value : [];
+        setShelves(shelfList);
+
+        const catalogLookup = new Map();
+        shelfList.forEach((shelf) => {
+          (shelf.items || []).forEach((it) => {
+            if (it && it.id && !catalogLookup.has(String(it.id))) {
+              catalogLookup.set(String(it.id), it);
+            }
+          });
+        });
+
+        const enrichCandidate = (raw, tag) => {
+          if (!raw) return null;
+          const rid = raw.tmdb_id || raw.id;
+          const fromCat = rid ? catalogLookup.get(String(rid)) : null;
+          return {
+            ...(fromCat || {}),
+            ...raw,
+            id: rid || raw.id,
+            poster: raw.poster || fromCat?.poster || "",
+            backdrop: raw.backdrop || fromCat?.backdrop || null,
+            overview: raw.overview || fromCat?.overview || "",
+            country: raw.country || fromCat?.country || "International",
+            rating: raw.rating || fromCat?.rating || 7.5,
+            year: raw.year || fromCat?.year || "2024",
+            heroTag: tag
+          };
+        };
+
+        const seenIds = new Set();
+        const pool = [];
+        const pushUnique = (cand) => {
+          if (!cand || !cand.id || !cand.poster) return;
+          const key = String(cand.id);
+          if (seenIds.has(key)) return;
+          seenIds.add(key);
+          pool.push(cand);
+        };
+
+        const { recentInteraction, recentSearch } = getPersonalHeroSignals();
+        const searchTime = recentSearch?.updatedAt || 0;
+        const interactionTime = recentInteraction?.updatedAt || 0;
+
+        let primarySeed = null;
+
+        // Prioritize whichever signal happened most recently (Last Search vs Last Played/Viewed)
+        if (searchTime > interactionTime && recentSearch?.items?.length > 0) {
+          recentSearch.items.slice(0, 2).forEach((sItem, i) => {
+            const c = enrichCandidate(sItem, i === 0 ? `🔎 Last Search: ${recentSearch.query}` : `🔎 More for "${recentSearch.query}"`);
+            pushUnique(c);
+            if (!primarySeed && c) primarySeed = c;
+          });
+        }
+
+        if (recentInteraction?.id) {
+          const label = recentInteraction.reason === "played" ? "▶ Continue Watching" : "✨ Recently Explored";
+          const c = enrichCandidate(recentInteraction, label);
+          pushUnique(c);
+          if (!primarySeed && c) primarySeed = c;
+        }
+
+        if (recentSearch?.items?.length > 0 && searchTime <= interactionTime) {
+          const c = enrichCandidate(recentSearch.items[0], `🔎 From Search: ${recentSearch.query}`);
+          pushUnique(c);
+          if (!primarySeed && c) primarySeed = c;
+        }
+
+        if (historyList.length > 0) {
+          historyList.slice(0, 2).forEach((hItem) => {
+            const c = enrichCandidate(hItem, "▶ From Your Watch History");
+            pushUnique(c);
+            if (!primarySeed && c) primarySeed = c;
+          });
+        }
+
+        // Fill diverse rotating picks across shelves (avoid repeating Fast X on every fresh open)
+        const diverseTags = {
+          anime: "⚔️ Top Anime Spotlight",
+          kdrama: "🇰🇷 Trending K-Drama",
+          hindi: "🇮🇳 Bollywood Spotlight",
+          south: "🏹 Pan-India Action Hit",
+          hollywood: "🎬 Global Blockbuster",
+          china: "🇨🇳 Asian Drama Spotlight",
+          hall_of_fame: "⭐ Hall of Fame Classic",
+          cartoons: "🧸 Fan Favorite Animation"
+        };
+
+        const rotatedShelves = [...shelfList];
+        if (rotatedShelves.length > 1) {
+          const shift = Math.floor(Math.random() * rotatedShelves.length);
+          const head = rotatedShelves.splice(0, shift);
+          rotatedShelves.push(...head);
+        }
+
+        for (const shelf of rotatedShelves) {
+          const items = (shelf.items || []).filter((it) => it && it.poster && !seenIds.has(String(it.id)));
+          if (items.length === 0) continue;
+          const pickIdx = Math.floor(Math.random() * Math.min(items.length, 4));
+          const chosen = items[pickIdx];
+          pushUnique(enrichCandidate(chosen, diverseTags[shelf.id] || `🔥 ${shelf.tag || "Featured Spotlight"}`));
+          if (pool.length >= 8) break;
+        }
+
+        setHeroSlides(pool);
+
+        // Fetch live ML/TF-IDF recommendations seeded from the user's latest played/searched title
+        if (primarySeed?.id) {
+          fetchRecommendations(primarySeed.id, primarySeed.title).then((recs) => {
+            if (cancelled || !Array.isArray(recs) || recs.length === 0) return;
+            setHeroSlides((prev) => {
+              const existing = new Set(prev.map((x) => String(x.id)));
+              const added = [];
+              for (const r of recs) {
+                if (added.length >= 3) break;
+                const cand = enrichCandidate(r, `🎯 Inspired by ${primarySeed.title}`);
+                if (cand && cand.id && cand.poster && !existing.has(String(cand.id))) {
+                  existing.add(String(cand.id));
+                  added.push(cand);
+                }
+              }
+              if (added.length === 0) return prev;
+              // Insert personalized picks right after the primary seed slide
+              return [prev[0], ...added, ...prev.slice(1)].slice(0, 8);
+            });
+          });
         }
       })
-      .finally(() => setLoadingShelves(false));
+      .finally(() => {
+        if (!cancelled) setLoadingShelves(false);
+      });
 
     setLoadingFeed(true);
     fetchMovies(1, 48, "All", "All", "All")
       .then((data) => {
+        if (cancelled) return;
         setFeedMovies(data.results || []);
         setFeedPage(1);
         setFeedTotalPages(data.total_pages || 1);
         setFeedTotalItems(data.total_items || 0);
       })
-      .finally(() => setLoadingFeed(false));
+      .finally(() => {
+        if (!cancelled) setLoadingFeed(false);
+      });
+
+    return () => { cancelled = true; };
   }, [reloadNonce]);
 
   // 2. When Filters Change: Reset to Page 1 and Fetch
@@ -157,8 +291,8 @@ export default function HomePage() {
 
   return (
     <div className="container" style={{ paddingBottom: "60px" }}>
-      {/* Hero Banner (Only shown when not filtered) */}
-      {!isFiltered && featured && <HeroBanner movie={featured} />}
+      {/* Personalized Rotating Hero Spotlight (Only shown when not filtered) */}
+      {!isFiltered && heroSlides.length > 0 && <HeroBanner slides={heroSlides} />}
 
       {/* Dynamic Filter Bar */}
       <FilterBar
