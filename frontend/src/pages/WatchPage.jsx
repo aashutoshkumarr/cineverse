@@ -20,6 +20,17 @@ const ALLOWED_EMBED_HOSTS = new Set([
   "youtube-nocookie.com"
 ]);
 
+const QUALITY_OPTIONS = [
+  { value: "Auto", label: "Auto (Best)" },
+  { value: "144p", label: "144p (Low)" },
+  { value: "240p", label: "240p" },
+  { value: "360p", label: "360p (Data Saver)" },
+  { value: "480p", label: "480p (SD)" },
+  { value: "720p", label: "720p (HD)" },
+  { value: "1080p", label: "1080p (Full HD)" },
+  { value: "4K", label: "4K (Ultra HD)" }
+];
+
 function isTrustedEmbedUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return false;
   try {
@@ -41,6 +52,20 @@ export default function WatchPage() {
   const [episode, setEpisode] = useState(1);
   const [selectedLang, setSelectedLang] = useState(langParam);
   const [selectedSub, setSelectedSub] = useState(subParam || langParam || "English");
+  const [selectedQuality, setSelectedQuality] = useState(() => {
+    try {
+      return localStorage.getItem("cineverse_preferred_quality") || "Auto";
+    } catch (_) {
+      return "Auto";
+    }
+  });
+
+  const handleQualityPrefChange = (nextQ) => {
+    setSelectedQuality(nextQ);
+    try {
+      localStorage.setItem("cineverse_preferred_quality", nextQ);
+    } catch (_) {}
+  };
   
   const getInitialServer = () => {
     try {
@@ -483,8 +508,38 @@ export default function WatchPage() {
               ))}
             </div>
 
-            {/* Subtitles Selector + SRT Download */}
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            {/* Quality & Subtitles Selector + SRT Download */}
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <div
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                title="Preferred playback quality (applies directly to adaptive HLS streams; on external servers also adjust Settings gear inside the player)"
+              >
+                <span style={{ fontSize: "12px", fontWeight: "700", color: "#facc15" }}>
+                  Quality:
+                </span>
+                <select
+                  aria-label="Preferred video quality"
+                  value={selectedQuality}
+                  onChange={(e) => handleQualityPrefChange(e.target.value)}
+                  style={{
+                    background: "#0f172a",
+                    color: "#f8fafc",
+                    border: "1px solid rgba(250, 204, 21, 0.35)",
+                    borderRadius: "6px",
+                    padding: "4px 8px",
+                    fontSize: "12px",
+                    fontWeight: "600",
+                    cursor: "pointer"
+                  }}
+                >
+                  {QUALITY_OPTIONS.map((qOpt) => (
+                    <option key={qOpt.value} value={qOpt.value}>
+                      {qOpt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: "700", color: "#00e676" }} title="Subtitle language hint passed to player (use CC inside player if needed)">
                 <Subtitles size={14} /> CC Pref:
               </span>
@@ -609,6 +664,8 @@ export default function WatchPage() {
                   poster={activeThumbnail}
                   title={item.title}
                   initialTime={resume_seconds}
+                  preferredQuality={selectedQuality}
+                  onQualityChange={handleQualityPrefChange}
                   onProgress={(curr, dur) => updatePlaybackProgress(item.id, curr, dur)}
                   onSwitchServer={handleNextServer}
                 />

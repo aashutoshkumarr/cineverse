@@ -1,11 +1,24 @@
 import React, { useRef, useEffect, useState } from "react";
 import Hls from "hls.js";
-import { Play, Pause, Volume2, VolumeX, Maximize, RotateCcw, FastForward, Loader2 } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Maximize, Loader2, SlidersHorizontal } from "lucide-react";
+
+function parseQualityHeight(label) {
+  if (!label || label === "Auto") return null;
+  if (label === "4K" || label === "2160p") return 2160;
+  const num = parseInt(String(label), 10);
+  return Number.isFinite(num) ? num : null;
+}
+
+function formatHeightLabel(height) {
+  if (!height || height <= 0) return "SD";
+  if (height >= 2160) return "4K";
+  return `${height}p`;
+}
 
 /**
  * Adaptive Cinema Video Player (HLS & Direct CDN) for Cineverse.
  * Powered by Hls.js + HTML5 Native Video Engine.
- * Features: Adaptive bitrate, HD quality, smooth buffering, custom Cineverse theme,
+ * Features: Adaptive & selectable quality (144p-4K/Auto), custom Cineverse theme,
  * auto-resume, playback rate controls, full error handling.
  */
 export default function VideoPlayer({
@@ -14,6 +27,8 @@ export default function VideoPlayer({
   initialTime = 0,
   onProgress = null,
   title = "Now Playing",
+  preferredQuality = "Auto",
+  onQualityChange = null,
   onSwitchServer = null
 }) {
   const videoRef = useRef(null);
@@ -31,7 +46,17 @@ export default function VideoPlayer({
   const [showControls, setShowControls] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [qualityLevels, setQualityLevels] = useState([]); // [{ index, height, label, bitrate }]
+  const [selectedLevel, setSelectedLevel] = useState(-1); // -1 = Auto
+  const [activeHeight, setActiveHeight] = useState(null);
+  const [nativeResolution, setNativeResolution] = useState(null);
+  const [showQualityMenu, setShowQualityMenu] = useState(false);
   const controlsTimeoutRef = useRef(null);
+  const preferredQualityRef = useRef(preferredQuality);
+
+  useEffect(() => {
+    preferredQualityRef.current = preferredQuality;
+  }, [preferredQuality]);
 
   // Keep latest onProgress in ref to avoid re-initializing video on parent re-renders
   const onProgressRef = useRef(onProgress);
@@ -55,6 +80,11 @@ export default function VideoPlayer({
     setHasError(false);
     setErrorMessage("");
     setIsBuffering(true);
+    setQualityLevels([]);
+    setSelectedLevel(-1);
+    setActiveHeight(null);
+    setNativeResolution(null);
+    setShowQualityMenu(false);
 
     // Clean up previous HLS instance if any
     if (hlsRef.current) {
@@ -75,8 +105,43 @@ export default function VideoPlayer({
       hls.loadSource(src);
       hls.attachMedia(video);
 
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
         setIsBuffering(false);
+        const rawLevels = Array.isArray(data?.levels) && data.levels.length > 0 ? data.levels : hls.levels || [];
+        const byHeight = new Map();
+        rawLevels.forEach((lvl, idx) => {
+          const h = lvl?.height || 0;
+          if (h > 0) {
+            const existing = byHeight.get(h);
+            if (!existing || (lvl.bitrate || 0) > (existing.bitrate || 0)) {
+              byHeight.set(h, {
+                index: idx,
+                height: h,
+                label: formatHeightLabel(h),
+                bitrate: lvl.bitrate || 0
+              });
+            }
+          }
+        });
+        const sortedLevels = Array.from(byHeight.values()).sort((a, b) => a.height - b.height);
+        setQualityLevels(sortedLevels);
+
+        const targetH = parseQualityHeight(preferredQualityRef.current);
+        if (targetH && sortedLevels.length > 0) {
+          const closest = sortedLevels.reduce((best, curr) =>
+            Math.abs(curr.height - targetH) < Math.abs(best.height - targetH) ? curr : best
+          );
+          hls.currentLevel = closest.index;
+          setSelectedLevel(closest.index);
+          setActiveHeight(closest.height);
+        } else {
+          hls.currentLevel = -1;
+          setSelectedLevel(-1);
+          if (sortedLevels.length > 0) {
+            setActiveHeight(sortedLevels[sortedLevels.length - 1].height);
+          }
+        }
+
         if (initialTime > 5) {
           video.currentTime = initialTime;
         }
@@ -85,6 +150,13 @@ export default function VideoPlayer({
           setIsMuted(true);
           video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
         });
+      });
+
+      hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
+        const lvl = hls.levels?.[data.level];
+        if (lvl?.height) {
+          setActiveHeight(lvl.height);
+        }
       });
 
       hls.on(Hls.Events.ERROR, (event, data) => {
@@ -124,6 +196,9 @@ export default function VideoPlayer({
     const handleLoadedMetadata = () => {
       setDuration(video.duration || 0);
       setIsBuffering(false);
+      if (video.videoHeight) {
+        setNativeResolution(video.videoHeight);
+      }
       if (initialTime > 5) {
         video.currentTime = initialTime;
       }
@@ -238,6 +313,41 @@ export default function VideoPlayer({
     }
   };
 
+  const handleSelectQualityLevel = (levelIdx, label) => {
+    setSelectedLevel(levelIdx);
+    setShowQualityMenu(false);
+    if (hlsRef.current) {
+      hlsRef.current.currentLevel = levelIdx;
+      if (levelIdx >= 0) {
+        const match = qualityLevels.find((q) => q.index === levelIdx);
+        if (match) setActiveHeight(match.height);
+      }
+    }
+    if (onQualityChange) {
+      onQualityChange(label);
+    }
+  };
+
+  useEffect(() => {
+    if (!hlsRef.current || qualityLevels.length === 0) return;
+    const targetH = parseQualityHeight(preferredQuality);
+    if (!targetH) {
+      hlsRef.current.currentLevel = -1;
+      setSelectedLevel(-1);
+    } else {
+      const closest = qualityLevels.reduce((best, curr) =>
+        Math.abs(curr.height - targetH) < Math.abs(best.height - targetH) ? curr : best
+      );
+      hlsRef.current.currentLevel = closest.index;
+      setSelectedLevel(closest.index);
+      setActiveHeight(closest.height);
+    }
+  }, [preferredQuality, qualityLevels]);
+
+  const activeQualityLabel = selectedLevel === -1
+    ? (activeHeight ? `Auto (${formatHeightLabel(activeHeight)})` : (nativeResolution ? formatHeightLabel(nativeResolution) : "Auto"))
+    : (qualityLevels.find((q) => q.index === selectedLevel)?.label || "Auto");
+
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
     if (!document.fullscreenElement) {
@@ -316,7 +426,7 @@ export default function VideoPlayer({
           {title}
         </span>
         <span style={{ fontSize: "11px", fontWeight: "700", color: "#38bdf8", background: "rgba(56, 189, 248, 0.15)", padding: "3px 10px", borderRadius: "12px", border: "1px solid rgba(56, 189, 248, 0.3)" }}>
-          Ultra HD 1080p • HLS Cinema
+          {activeQualityLabel} • {qualityLevels.length > 0 ? "Adaptive HLS" : "Direct Cinema"}
         </span>
       </div>
 
@@ -476,8 +586,104 @@ export default function VideoPlayer({
             </span>
           </div>
 
-          {/* Right Controls: Speed Selector & Fullscreen */}
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          {/* Right Controls: Quality Selector, Speed Selector & Fullscreen */}
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", position: "relative" }}>
+            {/* Quality Menu */}
+            <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                onClick={() => setShowQualityMenu((prev) => !prev)}
+                title="Change video quality (144p to 1080p / Auto)"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  background: showQualityMenu ? "#0284c7" : "rgba(255,255,255,0.12)",
+                  color: "#f8fafc",
+                  border: "1px solid rgba(56, 189, 248, 0.35)",
+                  borderRadius: "4px",
+                  padding: "3px 8px",
+                  fontSize: "11px",
+                  fontWeight: "700",
+                  cursor: "pointer"
+                }}
+              >
+                <SlidersHorizontal size={12} />
+                <span>{selectedLevel === -1 ? "Auto" : activeQualityLabel}</span>
+              </button>
+
+              {showQualityMenu && (
+                <div
+                  style={{
+                    position: "absolute",
+                    bottom: "calc(100% + 8px)",
+                    right: 0,
+                    minWidth: "128px",
+                    background: "rgba(6, 15, 32, 0.96)",
+                    border: "1px solid rgba(56, 189, 248, 0.3)",
+                    borderRadius: "8px",
+                    padding: "4px",
+                    boxShadow: "0 10px 28px rgba(0, 0, 0, 0.85)",
+                    zIndex: 25,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "2px"
+                  }}
+                >
+                  {qualityLevels.length > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectQualityLevel(-1, "Auto")}
+                        style={{
+                          textAlign: "left",
+                          padding: "5px 9px",
+                          fontSize: "11.5px",
+                          fontWeight: "700",
+                          borderRadius: "5px",
+                          border: "none",
+                          cursor: "pointer",
+                          background: selectedLevel === -1 ? "#0284c7" : "transparent",
+                          color: selectedLevel === -1 ? "#ffffff" : "#cbd5e1"
+                        }}
+                      >
+                        Auto {activeHeight ? `(${formatHeightLabel(activeHeight)})` : ""}
+                      </button>
+                      {qualityLevels.map((lvl) => (
+                        <button
+                          key={lvl.index}
+                          type="button"
+                          onClick={() => handleSelectQualityLevel(lvl.index, lvl.label)}
+                          style={{
+                            textAlign: "left",
+                            padding: "5px 9px",
+                            fontSize: "11.5px",
+                            fontWeight: "700",
+                            borderRadius: "5px",
+                            border: "none",
+                            cursor: "pointer",
+                            background: selectedLevel === lvl.index ? "#0284c7" : "transparent",
+                            color: selectedLevel === lvl.index ? "#ffffff" : "#cbd5e1",
+                            display: "flex",
+                            justifyContent: "space-between"
+                          }}
+                        >
+                          <span>{lvl.label}</span>
+                          <span style={{ fontSize: "10px", opacity: 0.75 }}>
+                            {lvl.height <= 360 ? "Saver" : lvl.height >= 1080 ? "HD+" : "SD"}
+                          </span>
+                        </button>
+                      ))}
+                    </>
+                  ) : (
+                    <div style={{ padding: "6px 8px", fontSize: "11px", color: "#94a3b8" }}>
+                      Single file ({nativeResolution ? formatHeightLabel(nativeResolution) : "Original"})
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Speed Pills */}
             <div style={{ display: "flex", gap: "4px" }}>
               {[1, 1.25, 1.5].map((rate) => (
