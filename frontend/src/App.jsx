@@ -46,7 +46,7 @@ export default function App() {
               <span>Cineverse — Your Universe of Entertainment</span>
             </p>
             <p>
-              Next-Gen Cinema Streaming & AI Recommendation Platform • High-Speed CDN Playback • Multi-Server Redundancy
+              Clean, Ad-Free Movie Discovery • Zero Pop-ups • No Unwanted Redirects • 24/7 Cloud Streaming
             </p>
           </div>
         </footer>

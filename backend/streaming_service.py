@@ -107,17 +107,16 @@ def get_streaming_servers(tmdb_id, media_type="movie", season=1, episode=1, dire
         })
 
     # The top live, verified, ultra-fast full-length movie & series streaming servers
-    # Ordered strictly by verified response latency (fastest-loading embeds first)
+    # Ordered by speed & clean sandbox compatibility (popunder-heavy mirrors removed/demoted)
     mirrors = [
-        {"id": "vidzee", "url": f"https://player.vidzee.wtf/embed/movie/{tmdb_id}" if m_type == "movie" else f"https://player.vidzee.wtf/embed/tv/{tmdb_id}/{season}/{episode}"},
-        {"id": "vidlink", "url": (f"https://vidlink.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidlink.pro/tv/{tmdb_id}/{season}/{episode}") + vidlink_param},
-        {"id": "autoembed", "url": (f"https://autoembed.co/movie/tmdb/{tmdb_id}" if m_type == "movie" else f"https://autoembed.co/tv/tmdb/{tmdb_id}-{season}-{episode}") + autoembed_param},
-        {"id": "vidsrc_su", "url": f"https://vidsrc.su/embed/{m_prefix}/{tmdb_id}{tv_suffix}{ds_param}"},
-        {"id": "two_embed", "url": f"https://www.2embed.cc/embed/{tmdb_id}" if m_type == "movie" else f"https://www.2embed.cc/embedtv/{tmdb_id}?s={season}&e={episode}"},
-        {"id": "nontongo", "url": f"https://nontongo.win/embed/{m_prefix}/{tmdb_id}{tv_suffix}"},
-        {"id": "vidsrc_pm", "url": f"https://vidsrc.pm/embed/{m_prefix}/{tmdb_id}{tv_suffix}{ds_param}"},
-        {"id": "vidfast", "url": f"https://vidfast.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidfast.pro/tv/{tmdb_id}/{season}/{episode}"},
-        {"id": "vidjoy", "url": f"https://vidjoy.pro/embed/movie/{tmdb_id}" if m_type == "movie" else f"https://vidjoy.pro/embed/tv/{tmdb_id}/{season}/{episode}"}
+        {"id": "vidzee", "sandbox_safe": True, "url": f"https://player.vidzee.wtf/embed/movie/{tmdb_id}" if m_type == "movie" else f"https://player.vidzee.wtf/embed/tv/{tmdb_id}/{season}/{episode}"},
+        {"id": "vidlink", "sandbox_safe": True, "url": (f"https://vidlink.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidlink.pro/tv/{tmdb_id}/{season}/{episode}") + vidlink_param},
+        {"id": "autoembed", "sandbox_safe": True, "url": (f"https://autoembed.co/movie/tmdb/{tmdb_id}" if m_type == "movie" else f"https://autoembed.co/tv/tmdb/{tmdb_id}-{season}-{episode}") + autoembed_param},
+        {"id": "vidsrc_su", "sandbox_safe": True, "url": f"https://vidsrc.su/embed/{m_prefix}/{tmdb_id}{tv_suffix}{ds_param}"},
+        {"id": "vidsrc_pm", "sandbox_safe": True, "url": f"https://vidsrc.pm/embed/{m_prefix}/{tmdb_id}{tv_suffix}{ds_param}"},
+        {"id": "vidfast", "sandbox_safe": True, "url": f"https://vidfast.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidfast.pro/tv/{tmdb_id}/{season}/{episode}"},
+        {"id": "two_embed", "sandbox_safe": False, "url": f"https://www.2embed.cc/embed/{tmdb_id}" if m_type == "movie" else f"https://www.2embed.cc/embedtv/{tmdb_id}?s={season}&e={episode}"},
+        {"id": "vidjoy", "sandbox_safe": True, "url": f"https://vidjoy.pro/embed/movie/{tmdb_id}" if m_type == "movie" else f"https://vidjoy.pro/embed/tv/{tmdb_id}/{season}/{episode}"}
     ]
 
     for m in mirrors:
@@ -128,7 +127,8 @@ def get_streaming_servers(tmdb_id, media_type="movie", season=1, episode=1, dire
             "name": f"Server {len(servers) + 1}",
             "url": m["url"],
             "quality": "1080p",
-            "is_direct": False
+            "is_direct": False,
+            "sandbox_safe": m.get("sandbox_safe", True)
         })
 
     return servers

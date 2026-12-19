@@ -4,7 +4,7 @@ import { fetchMovieDetail, addToWatchlist, addToHistory, updatePlaybackProgress 
 import MovieCard from "../components/MovieCard";
 import TrailerPlayer from "../components/TrailerPlayer";
 import VideoPlayer from "../components/VideoPlayer";
-import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe, Subtitles, Download } from "lucide-react";
+import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe, Subtitles, Download, Shield } from "lucide-react";
 
 export default function WatchPage() {
   const { id } = useParams();
@@ -30,6 +30,7 @@ export default function WatchPage() {
   };
 
   const [activeServer, setActiveServer] = useState(getInitialServer);
+  const [adShieldEnabled, setAdShieldEnabled] = useState(true);
   const [iframeLoading, setIframeLoading] = useState(true);
   const [showSlowWarning, setShowSlowWarning] = useState(false);
   const [playerMode, setPlayerMode] = useState("servers"); // Default to 10 Servers
@@ -367,6 +368,31 @@ export default function WatchPage() {
               🔄 Next Server
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                setAdShieldEnabled((prev) => !prev);
+                setIframeLoading(true);
+              }}
+              style={{
+                padding: "6px 12px",
+                fontSize: "12px",
+                fontWeight: "700",
+                borderRadius: "6px",
+                cursor: "pointer",
+                background: adShieldEnabled ? "rgba(0, 230, 118, 0.14)" : "rgba(255,255,255,0.06)",
+                color: adShieldEnabled ? "#00e676" : "#94a3b8",
+                border: adShieldEnabled ? "1px solid rgba(0, 230, 118, 0.45)" : "1px solid rgba(255,255,255,0.12)",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px"
+              }}
+              title="Blocks forced pop-up ads & unwanted tab redirects inside video mirrors"
+            >
+              <Shield size={13} />
+              <span>Ad-Shield: {adShieldEnabled ? "ON" : "OFF"}</span>
+            </button>
+
             {currentEmbedUrl && (
               <a
                 href={currentEmbedUrl}
@@ -588,10 +614,11 @@ export default function WatchPage() {
                     </button>
                   )}
                   <iframe
-                    key={`${currentEmbedUrl}-${activeServer}-${season}-${episode}`}
+                    key={`${currentEmbedUrl}-${activeServer}-${season}-${episode}-${adShieldEnabled}`}
                     src={currentEmbedUrl}
                     title={item.title}
                     style={{ width: "100%", height: "100%", border: "none", display: "block" }}
+                    sandbox={(adShieldEnabled && (streaming_servers[activeServer]?.sandbox_safe !== false)) ? "allow-scripts allow-same-origin allow-forms allow-presentation" : undefined}
                     referrerPolicy="no-referrer"
                     loading="eager"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
