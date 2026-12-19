@@ -32,6 +32,8 @@ app = FastAPI(title="Cineverse API", version="2.0.0")
 # ---------------------------------------------------------
 custom_origins = os.getenv("ALLOWED_ORIGINS", "")
 allowed_origins_list = [
+    "https://cineverse-teal-omega.vercel.app",
+    "https://cineverse-ashutoshranaas-projects.vercel.app",
     "http://localhost:3000",
     "http://localhost:3001",
     "http://localhost:5173",
@@ -48,7 +50,7 @@ if custom_origins:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins_list,
-    allow_origin_regex=r"(http://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?)|(https://.*\.vercel\.app)|(https://.*\.onrender\.com)",
+    allow_origin_regex=r"(http://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?)|(https://cineverse(-[a-z0-9-]+)?\.vercel\.app)",
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
@@ -72,6 +74,10 @@ class WatchItem(BaseModel):
     year: Optional[str] = "2024"
     rating: Optional[float] = 7.5
     media_type: Optional[str] = "movie"
+    season: Optional[int] = 1
+    episode: Optional[int] = 1
+    progress_seconds: Optional[float] = 0
+    duration_seconds: Optional[float] = 0
 
 class ProgressUpdate(BaseModel):
     progress_seconds: float
@@ -139,15 +145,16 @@ def get_movies(
     }
 
 @app.get("/api/shelves")
-def get_shelves():
+def get_shelves(x_user_id: Optional[str] = Header("default_user", alias="X-User-Id")):
     """Returns curated shelves for the Netflix/NetMirror home view with ML & Resume integration."""
     def take(items, n=10):
         return [lang_util.enrich_item_languages(m) for m in items[:n]]
 
     shelves = []
+    uid = x_user_id or "default_user"
 
-    # 1. Continue Watching Shelf (if user has watch history with progress)
-    history = db.get_history(10)
+    # 1. Continue Watching Shelf (scoped per user)
+    history = db.get_history(10, user_id=uid)
     continue_watching = [
         {
             **h,
@@ -501,7 +508,8 @@ def get_movie_detail(
     s: Optional[int] = 1,
     e: Optional[int] = 1,
     lang: Optional[str] = None,
-    sub: Optional[str] = None
+    sub: Optional[str] = None,
+    x_user_id: Optional[str] = Header("default_user", alias="X-User-Id")
 ):
     # Find in local catalog
     item = next((m for m in CATALOG if m.get("id") == movie_id), None)
@@ -578,8 +586,12 @@ def get_movie_detail(
     )
     providers = ext.get("watch_providers") if (ext and ext.get("watch_providers")) else ["Netflix", "Prime Video"]
     recs = rec.get_ml_recommendations(movie_id, item.get("title"), limit=12)
-    history_items = db.get_history(50)
-    user_history = next((h for h in history_items if h.get("tmdb_id") == movie_id), None)
+    uid = x_user_id or "default_user"
+    history_items = db.get_history(50, user_id=uid)
+    user_history = next(
+        (h for h in history_items if h.get("tmdb_id") == movie_id and (media_type == "movie" or (h.get("season") == s and h.get("episode") == e))),
+        None
+    )
     resume_seconds = user_history.get("progress_seconds", 0) if user_history else 0
     duration_seconds = user_history.get("duration_seconds", 0) if user_history else 0
 
@@ -693,6 +705,31 @@ def add_custom_stream(
     db.set_video_stream(inp.tmdb_id, inp.title, inp.playback_type, inp.playback_url, 1, inp.subtitles)
     return {"status": "success", "message": f"Authorized stream registered for {inp.title}"}
 
+@app.get("/api/streams/health")
+def check_streams_health():
+    """Probes default mirror domains on-demand and reports HTTP availability."""
+    sample_servers = stream.get_streaming_servers(550, "movie")
+    results = []
+    for srv in sample_servers:
+        status_code = None
+        ok = False
+        try:
+            r = requests.head(srv["url"], timeout=2.5, allow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
+            if r.status_code >= 400:
+                r = requests.get(srv["url"], timeout=2.5, headers={"User-Agent": "Mozilla/5.0"})
+            status_code = r.status_code
+            ok = status_code < 400
+        except Exception:
+            ok = False
+        results.append({
+            "name": srv["name"],
+            "id": srv["id"],
+            "sandbox_safe": srv.get("sandbox_safe", True),
+            "status_code": status_code,
+            "available": ok
+        })
+    return {"checked": len(results), "available_count": sum(1 for r in results if r["available"]), "mirrors": results}
+
 @app.get("/api/streams/{tmdb_id}")
 def get_stream(tmdb_id: int):
     st = db.get_video_stream(tmdb_id)
@@ -700,29 +737,29 @@ def get_stream(tmdb_id: int):
         raise HTTPException(status_code=404, detail="No direct stream found for this title")
     return st
 
-# Watchlist Endpoints
+# Watchlist Endpoints (Isolated per X-User-Id)
 @app.get("/api/watchlist")
-def get_watchlist():
-    return db.get_watchlist()
+def get_watchlist(x_user_id: Optional[str] = Header("default_user", alias="X-User-Id")):
+    return db.get_watchlist(user_id=x_user_id or "default_user")
 
 @app.post("/api/watchlist")
-def add_watchlist(item: WatchItem):
-    db.add_to_watchlist(item.dict())
+def add_watchlist(item: WatchItem, x_user_id: Optional[str] = Header("default_user", alias="X-User-Id")):
+    db.add_to_watchlist(item.dict(), user_id=x_user_id or "default_user")
     return {"status": "success", "message": f"Added {item.title} to watchlist"}
 
 @app.delete("/api/watchlist/{tmdb_id}")
-def delete_watchlist(tmdb_id: int):
-    db.remove_from_watchlist(tmdb_id)
+def delete_watchlist(tmdb_id: int, x_user_id: Optional[str] = Header("default_user", alias="X-User-Id")):
+    db.remove_from_watchlist(tmdb_id, user_id=x_user_id or "default_user")
     return {"status": "success", "message": "Removed from watchlist"}
 
-# Watch History & Playback Progress Endpoints (Step 6 & 8)
+# Watch History & Playback Progress Endpoints (Isolated per X-User-Id)
 @app.get("/api/history")
-def get_history():
-    return db.get_history()
+def get_history(x_user_id: Optional[str] = Header("default_user", alias="X-User-Id")):
+    return db.get_history(user_id=x_user_id or "default_user")
 
 @app.post("/api/history")
-def add_history(item: WatchItem):
-    db.add_to_history(item.dict())
+def add_history(item: WatchItem, x_user_id: Optional[str] = Header("default_user", alias="X-User-Id")):
+    db.add_to_history(item.dict(), user_id=x_user_id or "default_user")
     return {"status": "success", "message": "History updated"}
 
 @app.post("/api/history/{tmdb_id}/progress")

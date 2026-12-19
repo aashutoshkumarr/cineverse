@@ -55,7 +55,10 @@ class TestCineverseBackend(unittest.TestCase):
         # Test recommendation query with metadata
         recs, engine = rec.get_recommendations_with_meta(None, "Inception", limit=6)
         self.assertGreater(len(recs), 0, "Should return recommended movies")
-        self.assertIn(engine, ["ml_cosine", "heuristic_fallback"])
+        self.assertIn(engine, ["ml_cosine", "catalog_tfidf_cosine", "heuristic_fallback"])
+
+        # Verify built-in TF-IDF cosine engine works even without pickle files
+        self.assertTrue(status.get("catalog_tfidf_ready"))
 
     def test_database_persistence(self):
         test_user = "test_ci_user"

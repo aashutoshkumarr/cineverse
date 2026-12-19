@@ -1,11 +1,20 @@
 import os
+import re
+import math
 import pickle
 import json
+from collections import Counter
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 MOVIE_LIST_PATH = os.path.join(BASE_DIR, "movie_list.pkl")
 SIMILARITY_PATH = os.path.join(BASE_DIR, "similarity.pkl")
 CATALOG_PATH = os.path.join(BASE_DIR, "netmirror_catalog.json")
+
+_STOPWORDS = {
+    "the", "a", "an", "and", "or", "of", "in", "on", "to", "for", "with", "is",
+    "are", "was", "were", "by", "from", "at", "as", "into", "that", "this", "it",
+    "his", "her", "their", "they", "he", "she", "who", "when", "where", "which"
+}
 
 # Load catalog
 catalog_cache = []
@@ -15,10 +24,74 @@ try:
 except Exception as e:
     print("Error loading catalog:", e)
 
-# Load ML model lazily
+# Lazy ML states
 _ml_loaded = False
 _movies_df = None
 _similarity = None
+
+# Lightweight built-in TF-IDF Cosine Similarity index over curated catalog (requires zero .pkl files)
+_tfidf_built = False
+_tfidf_vectors = []  # list of (item_dict, normalized_dict_vector)
+_tfidf_idf = {}
+
+
+def _tokenize_item(item):
+    tokens = []
+    genres = item.get("genres") or []
+    for g in genres:
+        g_clean = re.sub(r"[^a-z0-9]+", "_", str(g).lower()).strip("_")
+        if g_clean:
+            tokens.extend([f"genre_{g_clean}"] * 3)
+    cat = str(item.get("category", "")).strip().lower()
+    if cat:
+        tokens.extend([f"cat_{cat}"] * 2)
+    country = str(item.get("country", "")).strip().lower()
+    if country and country != "international":
+        tokens.extend([f"country_{country}"] * 2)
+    title_words = re.findall(r"[a-z0-9]+", str(item.get("clean_title") or item.get("title") or "").lower())
+    for w in title_words:
+        if len(w) > 1 and w not in _STOPWORDS:
+            tokens.extend([w] * 2)
+    overview_words = re.findall(r"[a-z0-9]+", str(item.get("overview") or "").lower())
+    for w in overview_words:
+        if len(w) > 2 and w not in _STOPWORDS:
+            tokens.append(w)
+    return tokens
+
+
+def _build_catalog_tfidf():
+    global _tfidf_built, _tfidf_vectors, _tfidf_idf
+    if _tfidf_built or not catalog_cache:
+        return
+    n_docs = len(catalog_cache)
+    df_counts = Counter()
+    item_tfs = []
+    for item in catalog_cache:
+        toks = _tokenize_item(item)
+        tf = Counter(toks)
+        item_tfs.append((item, tf))
+        for term in tf.keys():
+            df_counts[term] += 1
+
+    _tfidf_idf = {
+        term: math.log((n_docs + 1) / (df + 1)) + 1.0
+        for term, df in df_counts.items()
+    }
+    vectors = []
+    for item, tf in item_tfs:
+        vec = {}
+        norm_sq = 0.0
+        for term, count in tf.items():
+            weight = (1.0 + math.log(count)) * _tfidf_idf.get(term, 1.0)
+            vec[term] = weight
+            norm_sq += weight * weight
+        norm = math.sqrt(norm_sq) or 1.0
+        for term in vec:
+            vec[term] /= norm
+        vectors.append((item, vec))
+    _tfidf_vectors = vectors
+    _tfidf_built = True
+
 
 def load_ml_models():
     global _ml_loaded, _movies_df, _similarity
@@ -26,7 +99,7 @@ def load_ml_models():
         return
     try:
         if os.path.exists(MOVIE_LIST_PATH) and os.path.exists(SIMILARITY_PATH):
-            import pandas as pd
+            import pandas as pd  # noqa: F401
             with open(MOVIE_LIST_PATH, "rb") as f:
                 _movies_df = pickle.load(f)
             with open(SIMILARITY_PATH, "rb") as f:
@@ -36,27 +109,39 @@ def load_ml_models():
     except Exception as e:
         print("ML load error:", e)
 
+
 def get_recommender_status():
-    """Returns runtime diagnostic metrics about the ML model and fallback state."""
+    """Returns runtime diagnostic metrics about the ML model, TF-IDF cosine index, and fallback state."""
     load_ml_models()
+    _build_catalog_tfidf()
+    has_pkl = bool(_ml_loaded and _movies_df is not None and _similarity is not None)
     return {
-        "ml_model_loaded": bool(_ml_loaded and _movies_df is not None and _similarity is not None),
-        "ml_dataset_count": len(_movies_df) if _movies_df is not None else 0,
+        "ml_model_loaded": has_pkl,
+        "catalog_tfidf_ready": bool(_tfidf_built and len(_tfidf_vectors) > 0),
+        "ml_dataset_count": len(_movies_df) if _movies_df is not None else len(_tfidf_vectors),
         "curated_catalog_count": len(catalog_cache),
-        "primary_engine": "Cosine Similarity (TMDB 5000 Content Tags)" if _ml_loaded else "Heuristic Multi-Attribute Fallback"
+        "primary_engine": (
+            "Cosine Similarity (TMDB 5000 Pickle)"
+            if has_pkl
+            else "TF-IDF Cosine Similarity (Curated Catalog)"
+        )
     }
+
 
 def get_recommendations_with_meta(tmdb_id, title=None, limit=12):
     """
-    Finds top similar movies and returns both the items and the engine used
-    ('ml_cosine' or 'heuristic_fallback').
+    Finds top similar movies using:
+      1. Full TMDB-5000 cosine similarity pickle ('ml_cosine') if present, else
+      2. Pure-Python TF-IDF Cosine Similarity over curated catalog ('catalog_tfidf_cosine'), else
+      3. Multi-attribute heuristic fallback ('heuristic_fallback') for unknown cold-start queries.
     """
     load_ml_models()
-    
+    _build_catalog_tfidf()
+
     rec_items = []
     seen_ids = set()
     engine_used = "heuristic_fallback"
-    
+
     if tmdb_id:
         try:
             seen_ids.add(int(tmdb_id))
@@ -67,29 +152,29 @@ def get_recommendations_with_meta(tmdb_id, title=None, limit=12):
     cat_by_clean = {str(m.get("clean_title", "")).strip().lower(): m for m in catalog_cache if m.get("clean_title")}
     cat_by_title = {str(m.get("title", "")).strip().lower(): m for m in catalog_cache if m.get("title")}
 
-    # 1. Try ML model if available and map directly to full catalog items
+    # 1. Try TMDB-5000 .pkl cosine similarity if available
     if _ml_loaded and _movies_df is not None and _similarity is not None:
         try:
             match_row = None
             if tmdb_id:
                 try:
-                    matches = _movies_df[_movies_df['movie_id'] == int(tmdb_id)]
+                    matches = _movies_df[_movies_df["movie_id"] == int(tmdb_id)]
                     if not matches.empty:
                         match_row = matches.index[0]
                 except (ValueError, TypeError):
                     pass
-            
+
             if match_row is None and title:
-                matches = _movies_df[_movies_df['title'].str.lower() == str(title).strip().lower()]
+                matches = _movies_df[_movies_df["title"].str.lower() == str(title).strip().lower()]
                 if not matches.empty:
                     match_row = matches.index[0]
-                    
+
             if match_row is not None:
                 distances = sorted(list(enumerate(_similarity[match_row])), reverse=True, key=lambda x: x[1])
                 for idx, dist in distances[1:]:
-                    mid = int(_movies_df.iloc[idx]['movie_id'])
-                    mtitle = str(_movies_df.iloc[idx]['title']).strip().lower()
-                    
+                    mid = int(_movies_df.iloc[idx]["movie_id"])
+                    mtitle = str(_movies_df.iloc[idx]["title"]).strip().lower()
+
                     found = cat_by_id.get(mid) or cat_by_clean.get(mtitle) or cat_by_title.get(mtitle)
                     if found and found.get("id") not in seen_ids:
                         poster = found.get("poster", "")
@@ -102,22 +187,79 @@ def get_recommendations_with_meta(tmdb_id, title=None, limit=12):
         except Exception as e:
             print("ML rec execution error:", e)
 
-    # 2. Intelligent fallback from our 2,500+ local verified catalog
-    if len(rec_items) < limit:
-        matched_target = None
+    # 2. Built-in TF-IDF Cosine Similarity over curated catalog (zero .pkl dependency)
+    if len(rec_items) < limit and _tfidf_built:
+        target_pair = None
         if tmdb_id:
-            matched_target = next((m for m in catalog_cache if str(m.get("id")) == str(tmdb_id)), None)
-        if not matched_target and title:
-            t_lower = str(title).strip().lower()
-            matched_target = next((m for m in catalog_cache if m.get("clean_title", "").lower() == t_lower or m.get("title", "").lower() == t_lower), None)
-            if not matched_target:
-                matched_target = next((m for m in catalog_cache if t_lower in m.get("clean_title", "").lower()), None)
-        
-        target_country = matched_target.get("country") if matched_target else None
-        target_cat = matched_target.get("category") if matched_target else None
-        target_genres = set(matched_target.get("genres", [])) if matched_target else set()
-        target_keywords = set(str(matched_target.get("clean_title", "")).lower().split()) if matched_target else set()
+            try:
+                tid_int = int(tmdb_id)
+                target_pair = next(((it, vec) for it, vec in _tfidf_vectors if it.get("id") == tid_int), None)
+            except (ValueError, TypeError):
+                pass
+        if target_pair is None and title:
+            t_low = str(title).strip().lower()
+            target_pair = next(
+                ((it, vec) for it, vec in _tfidf_vectors if str(it.get("clean_title", "")).strip().lower() == t_low or str(it.get("title", "")).strip().lower() == t_low),
+                None
+            )
+            if target_pair is None:
+                target_pair = next(
+                    ((it, vec) for it, vec in _tfidf_vectors if t_low in str(it.get("clean_title", "")).strip().lower()),
+                    None
+                )
 
+        if target_pair:
+            target_item, target_vec = target_pair
+            seen_titles = {
+                str(t).strip().lower()
+                for t in (title, target_item.get("clean_title"), target_item.get("title"))
+                if t and str(t).strip()
+            }
+            for existing in rec_items:
+                for t in (existing.get("clean_title"), existing.get("title")):
+                    if t and str(t).strip():
+                        seen_titles.add(str(t).strip().lower())
+
+            scored = []
+            for cand_item, cand_vec in _tfidf_vectors:
+                cid = cand_item.get("id")
+                if cid in seen_ids:
+                    continue
+                cand_clean = str(cand_item.get("clean_title") or "").strip().lower()
+                cand_title = str(cand_item.get("title") or "").strip().lower()
+                if (cand_clean and cand_clean in seen_titles) or (cand_title and cand_title in seen_titles):
+                    continue
+                poster = cand_item.get("poster", "")
+                if not poster or "unsplash" in poster:
+                    continue
+                # Sparse dot product over smaller dict
+                dot = 0.0
+                for term, w in target_vec.items():
+                    if term in cand_vec:
+                        dot += w * cand_vec[term]
+                if dot > 0.0:
+                    scored.append((dot, cand_item))
+
+            if scored:
+                scored.sort(key=lambda x: -x[0])
+                for _, c_item in scored:
+                    c_clean = str(c_item.get("clean_title") or "").strip().lower()
+                    c_title = str(c_item.get("title") or "").strip().lower()
+                    if (c_clean and c_clean in seen_titles) or (c_title and c_title in seen_titles):
+                        continue
+                    rec_items.append(c_item)
+                    seen_ids.add(c_item.get("id"))
+                    if c_clean:
+                        seen_titles.add(c_clean)
+                    if c_title:
+                        seen_titles.add(c_title)
+                    if engine_used == "heuristic_fallback":
+                        engine_used = "catalog_tfidf_cosine"
+                    if len(rec_items) >= limit:
+                        break
+
+    # 3. Cold-start / top-rated heuristic fallback if still under limit
+    if len(rec_items) < limit:
         candidates = []
         for item in catalog_cache:
             iid = item.get("id")
@@ -126,23 +268,9 @@ def get_recommendations_with_meta(tmdb_id, title=None, limit=12):
             poster = item.get("poster", "")
             if not poster or "unsplash" in poster:
                 continue
-                
-            score = 0
-            if target_country and item.get("country") == target_country:
-                score += 4
-            if target_cat and item.get("category") == target_cat:
-                score += 3
-            item_genres = set(item.get("genres", []))
-            common = len(target_genres.intersection(item_genres))
-            score += common * 3
-            
-            item_keywords = set(str(item.get("clean_title", "")).lower().split())
-            common_kw = len(target_keywords.intersection(item_keywords))
-            score += common_kw * 2
-            
-            score += min(float(item.get("rating", 7.0)), 10.0) / 2.0
+            score = min(float(item.get("rating", 7.0)), 10.0)
             candidates.append((score, item))
-            
+
         candidates.sort(key=lambda x: -x[0])
         for _, c_item in candidates:
             rec_items.append(c_item)
@@ -152,8 +280,8 @@ def get_recommendations_with_meta(tmdb_id, title=None, limit=12):
 
     return (rec_items if rec_items else catalog_cache[:limit], engine_used)
 
+
 def get_ml_recommendations(tmdb_id, title=None, limit=12):
     """Legacy helper returning just the recommendations list."""
     items, _ = get_recommendations_with_meta(tmdb_id, title, limit)
     return items
-

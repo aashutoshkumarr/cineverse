@@ -427,10 +427,10 @@ export default function WatchPage() {
             borderRadius: "8px",
             border: "1px solid rgba(56, 189, 248, 0.18)"
           }}>
-            {/* Audio Track Selector */}
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+            {/* Audio Preference Selector */}
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }} title="Preferred audio/subtitle hint (availability varies by streaming server)">
               <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: "700", color: "#38bdf8", marginRight: "4px" }}>
-                <Globe size={14} /> Audio:
+                <Globe size={14} /> Audio Pref:
               </span>
               {available_languages.map((langName) => (
                 <button
@@ -456,8 +456,8 @@ export default function WatchPage() {
 
             {/* Subtitles Selector + SRT Download */}
             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: "700", color: "#00e676" }}>
-                <Subtitles size={14} /> Subtitles (CC):
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: "700", color: "#00e676" }} title="Subtitle language hint passed to player (use CC inside player if needed)">
+                <Subtitles size={14} /> CC Pref:
               </span>
               <select
                 value={selectedSub}

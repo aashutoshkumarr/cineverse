@@ -21,8 +21,8 @@
 
   [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-0.109%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-  [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-  [![Vite](https://img.shields.io/badge/Vite-5.0-646C9A?logo=vite&logoColor=white)](https://vitejs.dev/)
+  [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+  [![Vite](https://img.shields.io/badge/Vite-8.3-646C9A?logo=vite&logoColor=white)](https://vitejs.dev/)
   [![ML Powered](https://img.shields.io/badge/ML-Cosine%20Similarity-f97316)](#machine-learning-recommendation-engine)
   [![Multi-Server CDN](https://img.shields.io/badge/CDN-Zero--Buffer%20Playback-10b981)](#streaming-architecture)
   [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -57,7 +57,7 @@
 
 ```mermaid
 graph TD
-    Client["🌐 User Web Client (React 18 + Vite)"]
+    Client["🌐 User Web Client (React 19 + Vite 8)"]
     
     subgraph Frontend["Frontend Layer (Port 3001)"]
         UI["🎨 Cosmic Glassmorphic UI"]
@@ -146,7 +146,7 @@ cineverse/
 │   ├── recommender.py                # Hybrid Cosine Similarity ML recommendation engine
 │   └── database.py                   # SQLite Watchlist, History & Resume playback
 │
-├── 📁 frontend/                       # Modern React 18 Single Page Application
+├── 📁 frontend/                       # Modern React 19 + Vite 8 Single Page Application
 │   ├── 📁 public/                    # High-res brand logos, SVGs & favicons
 │   │   ├── cineverse-card.png        # Official 1024x1024 cosmic squircle card
 │   │   ├── cineverse-logo.png        # Isolated transparent C-O Saturn logo
@@ -339,8 +339,11 @@ Feel free to check out the [issues page](https://github.com/aashutoshkumarr/cine
 Cineverse is built as an educational and portfolio demonstration of modern full-stack media engineering, high-performance streaming architecture, and Machine Learning content recommendation systems.
 
 - **Metadata & Posters**: Movie, television series, and talent metadata are populated via [The Movie Database (TMDB) API](https://developer.themoviedb.org/) and [AniList API](https://graphql.anilist.co/). This product uses the TMDB API but is not endorsed or certified by TMDB.
+- **ML Recommendations**: Runs a dual-layer Cosine Similarity engine — full TMDB-5000 pickle vectors locally (`python train_model.py`) plus a zero-dependency built-in TF-IDF Cosine Similarity index over `netmirror_catalog.json` in lightweight/cloud deployments.
+- **Multi-User Isolation & CORS**: Watchlist, watch history, and continue-watching states are isolated per client via `X-User-Id` (`localStorage` UUID), and CORS is restricted to the deployed Vercel production domain and local dev origins.
+- **Language & Subtitle Preferences**: Audio/dubbed pills and CC subtitle selectors pass ISO language hints (`lang`, `sub`, `ds_lang`) to compatible players; actual track availability depends on the selected external mirror.
 - **Trailers & Promos**: Official preview trailers are embedded directly from authorized promotional YouTube and CDN video channels.
-- **Streaming Mirror Architecture**: The multi-server fallback system is designed as a demonstration of content delivery network (CDN) failover engineering, adaptive client-side recovery, and multi-origin routing. For commercial production environments, operators should stream self-hosted or licensed catalog content (e.g. via Cloudflare Stream, AWS CloudFront, or Bitmovin) with DRM authorization.
+- **Streaming Mirror Architecture**: Built-in **Ad-Shield** iframe sandboxing blocks forced popups and redirects across external mirrors. Monitor live mirror availability via `GET /api/streams/health`. For commercial production environments, operators should stream self-hosted or licensed catalog content (e.g. via Cloudflare Stream, AWS CloudFront, or Bitmovin) with DRM authorization.
 - **Viewing Providers**: Where full-length native streams are unavailable, Cineverse integrates TMDB Watch Providers to direct users to authorized official platforms (Netflix, Prime Video, Apple TV, Disney+).
 
 ---

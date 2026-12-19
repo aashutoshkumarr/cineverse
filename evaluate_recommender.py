@@ -21,7 +21,9 @@ def run_evaluation():
 
     status = rec.get_recommender_status()
     print("1. Model Status:")
-    print(f"   - ML Model Loaded : {'Yes' if status['ml_model_loaded'] else 'No (Heuristic Fallback Active)'}")
+    print(f"   - Active Engine   : {status['primary_engine']}")
+    print(f"   - Pickle Loaded   : {'Yes' if status['ml_model_loaded'] else 'No (Using Built-In Catalog TF-IDF Cosine)'}")
+    print(f"   - TF-IDF Indexed  : {'Yes' if status.get('catalog_tfidf_ready') else 'No'}")
     print(f"   - Dataset Titles  : {status['ml_dataset_count']}")
     print(f"   - Curated Catalog : {status['curated_catalog_count']}")
 

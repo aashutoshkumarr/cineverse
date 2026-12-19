@@ -17,13 +17,32 @@ const getApiBase = () => {
 
 const API_BASE = getApiBase();
 
-async function fetchWithRetry(url, retries = 3, delayMs = 2000, timeoutMs = 15000) {
+// Persistent per-browser user identifier so watchlists & histories never mix across visitors
+export function getUserId() {
+  if (typeof window === "undefined") return "default_user";
+  try {
+    let uid = localStorage.getItem("cineverse_user_id");
+    if (!uid) {
+      uid = (window.crypto?.randomUUID ? `cv_${window.crypto.randomUUID()}` : `cv_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
+      localStorage.setItem("cineverse_user_id", uid);
+    }
+    return uid;
+  } catch (_) {
+    return "default_user";
+  }
+}
+
+function getUserHeaders(extra = {}) {
+  return { "X-User-Id": getUserId(), ...extra };
+}
+
+async function fetchWithRetry(url, retries = 3, delayMs = 2000, timeoutMs = 15000, headers = {}) {
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, { signal: controller.signal, headers });
       clearTimeout(timer);
       if (!res.ok) {
         if (res.status >= 500 && attempt < retries) {
@@ -71,7 +90,7 @@ export async function fetchMovies(page = 1, limit = 24, country = "All", categor
 
 export async function fetchShelves() {
   try {
-    return await fetchWithRetry(`${API_BASE}/shelves`, 4, 1500);
+    return await fetchWithRetry(`${API_BASE}/shelves`, 4, 1500, 15000, getUserHeaders());
   } catch (err) {
     console.error("fetchShelves error:", err);
     return [];
@@ -93,7 +112,7 @@ export async function fetchMovieDetail(id, type = "", s = 1, e = 1, lang = "", s
     const typeQuery = (type && type !== "null" && type !== "undefined") ? `&type=${type}` : "";
     const langQuery = lang ? `&lang=${encodeURIComponent(lang)}` : "";
     const subQuery = sub ? `&sub=${encodeURIComponent(sub)}` : "";
-    return await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}${langQuery}${subQuery}`, 4, 1500);
+    return await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}${langQuery}${subQuery}`, 4, 1500, 15000, getUserHeaders());
   } catch (err) {
     console.error("fetchMovieDetail error:", err);
     return null;
@@ -113,7 +132,7 @@ export async function fetchRecommendations(id, title) {
 
 export async function fetchWatchlist() {
   try {
-    const res = await fetch(`${API_BASE}/watchlist`);
+    const res = await fetch(`${API_BASE}/watchlist`, { headers: getUserHeaders() });
     if (!res.ok) throw new Error("Failed to fetch watchlist");
     return await res.json();
   } catch (err) {
@@ -126,7 +145,7 @@ export async function addToWatchlist(item) {
   try {
     const res = await fetch(`${API_BASE}/watchlist`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getUserHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(item)
     });
     return await res.json();
@@ -138,7 +157,10 @@ export async function addToWatchlist(item) {
 
 export async function removeFromWatchlist(id) {
   try {
-    const res = await fetch(`${API_BASE}/watchlist/${id}`, { method: "DELETE" });
+    const res = await fetch(`${API_BASE}/watchlist/${id}`, {
+      method: "DELETE",
+      headers: getUserHeaders()
+    });
     return await res.json();
   } catch (err) {
     console.error("removeFromWatchlist error:", err);
@@ -148,7 +170,7 @@ export async function removeFromWatchlist(id) {
 
 export async function fetchHistory() {
   try {
-    const res = await fetch(`${API_BASE}/history`);
+    const res = await fetch(`${API_BASE}/history`, { headers: getUserHeaders() });
     if (!res.ok) throw new Error("Failed to fetch history");
     return await res.json();
   } catch (err) {
@@ -161,7 +183,7 @@ export async function addToHistory(item) {
   try {
     const res = await fetch(`${API_BASE}/history`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getUserHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(item)
     });
     return await res.json();
@@ -171,14 +193,16 @@ export async function addToHistory(item) {
   }
 }
 
-export async function updatePlaybackProgress(tmdbId, progressSeconds, durationSeconds) {
+export async function updatePlaybackProgress(tmdbId, progressSeconds, durationSeconds, season = 1, episode = 1) {
   try {
     const res = await fetch(`${API_BASE}/history/${tmdbId}/progress`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getUserHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         progress_seconds: progressSeconds,
-        duration_seconds: durationSeconds
+        duration_seconds: durationSeconds,
+        season,
+        episode
       })
     });
     return res.json();
@@ -188,6 +212,14 @@ export async function updatePlaybackProgress(tmdbId, progressSeconds, durationSe
 }
 
 export async function clearHistory() {
-  const res = await fetch(`${API_BASE}/history`, { method: "DELETE" });
-  return res.json();
+  try {
+    const res = await fetch(`${API_BASE}/history`, {
+      method: "DELETE",
+      headers: getUserHeaders()
+    });
+    return await res.json();
+  } catch (err) {
+    console.error("clearHistory error:", err);
+    return null;
+  }
 }
