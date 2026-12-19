@@ -10,9 +10,12 @@ const ALLOWED_EMBED_HOSTS = new Set([
   "player.vidzee.wtf",
   "vidlink.pro",
   "autoembed.co",
+  "autoembed.me",
   "vidsrc.su",
   "vidsrc.pm",
+  "vidprime.top",
   "vidfast.pro",
+  "vidfast.vc",
   "www.2embed.cc",
   "2embed.cc",
   "vidjoy.pro",
@@ -75,11 +78,11 @@ function buildInstantServers(tmdbId, mediaType = "movie", season = 1, episode = 
   const autoembedParam = audioIso ? `?lang=${audioIso}` : "";
 
   return [
-    { id: "vidsrc_su", name: "Server 1", url: `https://vidsrc.su/embed/${prefix}/${tmdbId}${tvSuffix}${dsParam}`, sandbox_safe: true },
-    { id: "vidlink", name: "Server 2", url: (isTv ? `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}` : `https://vidlink.pro/movie/${tmdbId}`) + vidlinkParam, sandbox_safe: true },
-    { id: "autoembed", name: "Server 3", url: (isTv ? `https://autoembed.co/tv/tmdb/${tmdbId}-${season}-${episode}` : `https://autoembed.co/movie/tmdb/${tmdbId}`) + autoembedParam, sandbox_safe: true },
-    { id: "vidsrc_pm", name: "Server 4", url: `https://vidsrc.pm/embed/${prefix}/${tmdbId}${tvSuffix}${dsParam}`, sandbox_safe: true },
-    { id: "vidfast", name: "Server 5", url: isTv ? `https://vidfast.pro/tv/${tmdbId}/${season}/${episode}` : `https://vidfast.pro/movie/${tmdbId}`, sandbox_safe: true },
+    { id: "vidlink", name: "Server 1", url: (isTv ? `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}` : `https://vidlink.pro/movie/${tmdbId}`) + vidlinkParam, sandbox_safe: true },
+    { id: "vidsrc_su", name: "Server 2", url: `https://vidsrc.su/embed/${prefix}/${tmdbId}${tvSuffix}${dsParam}`, sandbox_safe: true },
+    { id: "autoembed", name: "Server 3", url: (isTv ? `https://autoembed.me/tv/tmdb/${tmdbId}-${season}-${episode}` : `https://autoembed.me/movie/tmdb/${tmdbId}`) + autoembedParam, sandbox_safe: true },
+    { id: "vidsrc_pm", name: "Server 4", url: (isTv ? `https://vidprime.top/tv/${tmdbId}/${season}/${episode}` : `https://vidprime.top/movie/${tmdbId}`) + dsParam, sandbox_safe: true },
+    { id: "vidfast", name: "Server 5", url: isTv ? `https://vidfast.vc/tv/${tmdbId}/${season}/${episode}` : `https://vidfast.vc/movie/${tmdbId}`, sandbox_safe: true },
     { id: "two_embed", name: "Server 6", url: isTv ? `https://www.2embed.cc/embedtv/${tmdbId}?s=${season}&e=${episode}` : `https://www.2embed.cc/embed/${tmdbId}`, sandbox_safe: false }
   ];
 }
@@ -94,15 +97,18 @@ function buildEpisodeEmbedUrl(server, tmdbId, mediaType, season, episode) {
   }
   if (sId === "autoembed") {
     const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
-    return `https://autoembed.co/tv/tmdb/${tmdbId}-${season}-${episode}${q}`;
+    return `https://autoembed.me/tv/tmdb/${tmdbId}-${season}-${episode}${q}`;
   }
-  if (sId === "vidsrc_su" || sId === "vidsrc_pm") {
-    const host = sId === "vidsrc_su" ? "https://vidsrc.su" : "https://vidsrc.pm";
+  if (sId === "vidsrc_su") {
     const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
-    return `${host}/embed/tv/${tmdbId}/${season}/${episode}${q}`;
+    return `https://vidsrc.su/embed/tv/${tmdbId}/${season}/${episode}${q}`;
+  }
+  if (sId === "vidsrc_pm") {
+    const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
+    return `https://vidprime.top/tv/${tmdbId}/${season}/${episode}${q}`;
   }
   if (sId === "vidfast") {
-    return `https://vidfast.pro/tv/${tmdbId}/${season}/${episode}`;
+    return `https://vidfast.vc/tv/${tmdbId}/${season}/${episode}`;
   }
   if (sId === "vidjoy") {
     return `https://vidjoy.pro/embed/tv/${tmdbId}/${season}/${episode}`;
@@ -144,7 +150,7 @@ export default function WatchPage() {
   
   const getInitialServer = () => {
     try {
-      const saved = localStorage.getItem("cineverse_preferred_server");
+      const saved = localStorage.getItem("cineverse_preferred_server_v2");
       if (saved !== null) {
         const idx = parseInt(saved, 10);
         if (!isNaN(idx) && idx >= 0 && idx < 9) return idx;
@@ -196,7 +202,7 @@ export default function WatchPage() {
     setIsPlaying(true);
     setIframeLoading(true);
     try {
-      localStorage.setItem("cineverse_preferred_server", idx.toString());
+      localStorage.setItem("cineverse_preferred_server_v2", idx.toString());
     } catch (_) {}
   };
 
@@ -880,7 +886,7 @@ export default function WatchPage() {
                 />
               ) : (
                 /* Cinema Multi-Server Embed Iframe (Instant t=0ms Parallel Load) */
-                <div style={{ position: "relative", width: "100%", height: "100%" }}>
+                <div style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
                   {iframeLoading && (
                     <div
                       style={{
@@ -926,9 +932,9 @@ export default function WatchPage() {
                       key={`${safeEmbedUrl}-${activeServer}-${season}-${episode}-${strictSandbox}`}
                       src={safeEmbedUrl}
                       title={item.title}
-                      style={{ width: "100%", height: "100%", border: "none", display: "block" }}
+                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: "none", display: "block" }}
                       sandbox={strictSandbox ? "allow-scripts allow-same-origin allow-forms allow-presentation" : undefined}
-                      referrerPolicy="no-referrer"
+                      referrerPolicy="strict-origin-when-cross-origin"
                       loading="eager"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
                       allowFullScreen

@@ -318,11 +318,11 @@ export async function getFallbackMovieDetail(id, type = "", s = 1, lang = "", su
   const autoembedParam = audioIso ? `?lang=${audioIso}` : "";
 
   const streamingServers = [
-    { id: "vidsrc_su", name: "Server 1", url: `https://vidsrc.su/embed/${mPrefix}/${item.id}${tvSuffix}${dsParam}`, quality: "1080p", is_direct: false, sandbox_safe: true },
-    { id: "vidlink", name: "Server 2", url: (mediaType === "movie" ? `https://vidlink.pro/movie/${item.id}` : `https://vidlink.pro/tv/${item.id}/${s}/1`) + vidlinkParam, quality: "1080p", is_direct: false, sandbox_safe: true },
-    { id: "autoembed", name: "Server 3", url: (mediaType === "movie" ? `https://autoembed.co/movie/tmdb/${item.id}` : `https://autoembed.co/tv/tmdb/${item.id}-${s}-1`) + autoembedParam, quality: "1080p", is_direct: false, sandbox_safe: true },
-    { id: "vidsrc_pm", name: "Server 4", url: `https://vidsrc.pm/embed/${mPrefix}/${item.id}${tvSuffix}${dsParam}`, quality: "1080p", is_direct: false, sandbox_safe: true },
-    { id: "vidfast", name: "Server 5", url: mediaType === "movie" ? `https://vidfast.pro/movie/${item.id}` : `https://vidfast.pro/tv/${item.id}/${s}/1`, quality: "1080p", is_direct: false, sandbox_safe: true },
+    { id: "vidlink", name: "Server 1", url: (mediaType === "movie" ? `https://vidlink.pro/movie/${item.id}` : `https://vidlink.pro/tv/${item.id}/${s}/1`) + vidlinkParam, quality: "1080p", is_direct: false, sandbox_safe: true },
+    { id: "vidsrc_su", name: "Server 2", url: `https://vidsrc.su/embed/${mPrefix}/${item.id}${tvSuffix}${dsParam}`, quality: "1080p", is_direct: false, sandbox_safe: true },
+    { id: "autoembed", name: "Server 3", url: (mediaType === "movie" ? `https://autoembed.me/movie/tmdb/${item.id}` : `https://autoembed.me/tv/tmdb/${item.id}-${s}-1`) + autoembedParam, quality: "1080p", is_direct: false, sandbox_safe: true },
+    { id: "vidsrc_pm", name: "Server 4", url: (mediaType === "movie" ? `https://vidprime.top/movie/${item.id}` : `https://vidprime.top/tv/${item.id}/${s}/1`) + dsParam, quality: "1080p", is_direct: false, sandbox_safe: true },
+    { id: "vidfast", name: "Server 5", url: mediaType === "movie" ? `https://vidfast.vc/movie/${item.id}` : `https://vidfast.vc/tv/${item.id}/${s}/1`, quality: "1080p", is_direct: false, sandbox_safe: true },
     { id: "two_embed", name: "Server 6", url: mediaType === "movie" ? `https://www.2embed.cc/embed/${item.id}` : `https://www.2embed.cc/embedtv/${item.id}?s=${s}&e=1`, quality: "1080p", is_direct: false, sandbox_safe: false }
   ];
 
