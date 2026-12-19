@@ -4,7 +4,7 @@ import { fetchMovieDetail, addToWatchlist, addToHistory, updatePlaybackProgress,
 import MovieCard from "../components/MovieCard";
 import TrailerPlayer from "../components/TrailerPlayer";
 import VideoPlayer from "../components/VideoPlayer";
-import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe, Subtitles, Download, Shield } from "lucide-react";
+import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe, Subtitles, Download, Shield, SlidersHorizontal, ChevronDown, ExternalLink } from "lucide-react";
 
 const ALLOWED_EMBED_HOSTS = new Set([
   "player.vidzee.wtf",
@@ -112,6 +112,8 @@ export default function WatchPage() {
 
   const [activeServer, setActiveServer] = useState(getInitialServer);
   const [strictSandbox, setStrictSandbox] = useState(false);
+  const [showMoreServers, setShowMoreServers] = useState(false);
+  const [showPlayerOptions, setShowPlayerOptions] = useState(false);
   const [iframeLoading, setIframeLoading] = useState(true);
   const [showSlowWarning, setShowSlowWarning] = useState(false);
   const [playerMode, setPlayerMode] = useState("servers"); // Default to 10 Servers
@@ -381,11 +383,23 @@ export default function WatchPage() {
     }
   };
 
+  const primaryServerTabs = [
+    { label: "Server 1", idx: 0 },
+    { label: "Server 2", idx: 2 < streaming_servers.length ? 2 : 1 },
+    { label: "Multi-Lang Server", idx: 1 < streaming_servers.length ? 1 : 0 },
+    { label: "Server 3", idx: 3 < streaming_servers.length ? 3 : 0 }
+  ].filter((t, i, arr) => t.idx < streaming_servers.length && arr.findIndex((x) => x.idx === t.idx) === i);
+
+  const primaryIdxSet = new Set(primaryServerTabs.map((t) => t.idx));
+  const backupServers = streaming_servers
+    .map((srv, idx) => ({ srv, idx }))
+    .filter(({ srv, idx }) => !primaryIdxSet.has(idx) && srv.id !== "vidzee");
+
   return (
     <div className="container" style={{ paddingTop: "24px", paddingBottom: "80px" }}>
       {isWatchMode ? (
         /* =========================================================================
-           DEDICATED CINEMA PLAYER SCREEN (NetMirror Exact Layout - Image 2)
+           DEDICATED CINEMA PLAYER SCREEN (Clean NetMirror Layout)
            ========================================================================= */
         <div>
           {/* 1. Breadcrumbs & Back to Details Action */}
@@ -395,7 +409,7 @@ export default function WatchPage() {
             alignItems: "center",
             fontSize: "14px",
             color: "#64748b",
-            marginBottom: "20px",
+            marginBottom: "16px",
             flexWrap: "wrap",
             gap: "10px"
           }}>
@@ -434,173 +448,221 @@ export default function WatchPage() {
             </button>
           </div>
 
-          {/* 2. Server Switcher Bar (NetMirror Screenshot Exact Match: Server 1, Server 2, Server 3, etc.) */}
-          <div style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            flexWrap: "wrap",
-            marginBottom: "8px",
-            background: "#081325",
-            padding: "8px 12px",
-            borderRadius: "8px",
-            border: "1px solid rgba(255,255,255,0.08)"
-          }}>
-            {streaming_servers.map((srv, idx) => (
-              <button
-                key={srv.id}
-                onClick={() => handleServerSelect(idx)}
-                style={{
-                  padding: "6px 16px",
-                  fontSize: "13px",
-                  fontWeight: "700",
-                  borderRadius: "6px",
-                  cursor: "pointer",
-                  background: activeServer === idx ? "#eab308" : "#1e293b",
-                  color: activeServer === idx ? "#0f172a" : "#cbd5e1",
-                  border: activeServer === idx ? "1px solid #facc15" : "1px solid rgba(255,255,255,0.12)",
-                  transition: "all 0.15s"
-                }}
-              >
-                {srv.name}
-              </button>
-            ))}
-
-            <button
-              onClick={handleNextServer}
-              style={{
-                padding: "6px 14px",
-                fontSize: "12px",
-                fontWeight: "700",
-                borderRadius: "6px",
-                cursor: "pointer",
-                background: "#0284c7",
-                color: "#ffffff",
-                border: "none",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px",
-                marginLeft: "4px"
-              }}
-              title="Switch to next mirror server"
-            >
-              🔄 Next Server
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setStrictSandbox((prev) => !prev);
-                setIframeLoading(true);
-              }}
-              style={{
-                padding: "6px 12px",
-                fontSize: "12px",
-                fontWeight: "700",
-                borderRadius: "6px",
-                cursor: "pointer",
-                background: strictSandbox ? "rgba(0, 230, 118, 0.14)" : "rgba(255,255,255,0.06)",
-                color: strictSandbox ? "#00e676" : "#94a3b8",
-                border: strictSandbox ? "1px solid rgba(0, 230, 118, 0.45)" : "1px solid rgba(255,255,255,0.12)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px"
-              }}
-              title="Off by default so video players never show 'Please Disable Sandbox'. Enable only if you want experimental iframe sandboxing."
-            >
-              <Shield size={13} />
-              <span>Strict Sandbox: {strictSandbox ? "ON" : "OFF"}</span>
-            </button>
-
-            {safeEmbedUrl && (
-              <a
-                href={safeEmbedUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-                style={{
-                  marginLeft: "auto",
-                  color: "#38bdf8",
-                  fontSize: "12px",
-                  fontWeight: "600",
-                  textDecoration: "none",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "4px"
-                }}
-              >
-                ↗ Open Tab
-              </a>
-            )}
-          </div>
-
-          <div style={{ fontSize: "12px", color: "#94a3b8", marginBottom: "8px", paddingLeft: "4px", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <span>
-              <strong style={{ color: "#38bdf8" }}>Playing Server {activeServer + 1}:</strong>{" "}
-              If an episode buffers or doesn&apos;t start in 3s, tap <strong style={{ color: "#facc15" }}>Server 2 / 3</strong> above.
-            </span>
-          </div>
-
-          {/* 2B. Multi-Language Audio & Subtitles Control Bar */}
+          {/* 2. Clean NetMirror Server Bar + Compact Preferences Toggle */}
           <div style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: "12px",
+            gap: "8px",
             flexWrap: "wrap",
-            marginBottom: "12px",
-            background: "rgba(15, 23, 42, 0.85)",
-            padding: "8px 12px",
-            borderRadius: "8px",
-            border: "1px solid rgba(56, 189, 248, 0.18)"
+            marginBottom: showPlayerOptions || showMoreServers ? "8px" : "14px"
           }}>
-            {/* Audio Preference Selector */}
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }} title="Preferred audio/subtitle hint (availability varies by streaming server)">
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: "700", color: "#38bdf8", marginRight: "4px" }}>
-                <Globe size={14} /> Audio Pref:
-              </span>
-              {available_languages.map((langName) => (
+            {/* Primary 4 Clean NetMirror-Style Server Pills */}
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              {primaryServerTabs.map((tab) => {
+                const isAct = activeServer === tab.idx;
+                return (
+                  <button
+                    key={tab.label}
+                    type="button"
+                    onClick={() => {
+                      handleServerSelect(tab.idx);
+                      setShowMoreServers(false);
+                    }}
+                    style={{
+                      padding: "7px 14px",
+                      fontSize: "13px",
+                      fontWeight: "700",
+                      borderRadius: "7px",
+                      cursor: "pointer",
+                      background: isAct ? "#575b63" : "#40444b",
+                      color: isAct ? "#f59e0b" : "#f8fafc",
+                      border: isAct ? "1px solid rgba(245, 158, 11, 0.45)" : "1px solid rgba(255,255,255,0.08)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      transition: "all 0.15s ease"
+                    }}
+                  >
+                    {isAct && (
+                      <span className="nm-signal-bars" aria-hidden="true">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                    )}
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+
+              {backupServers.length > 0 && (
                 <button
-                  key={langName}
                   type="button"
-                  onClick={() => handleLanguageChange(langName)}
+                  onClick={() => {
+                    setShowMoreServers((p) => !p);
+                    setShowPlayerOptions(false);
+                  }}
                   style={{
-                    padding: "4px 10px",
+                    padding: "7px 11px",
                     fontSize: "12px",
                     fontWeight: "700",
-                    borderRadius: "14px",
+                    borderRadius: "7px",
                     cursor: "pointer",
-                    background: activeLanguage.toLowerCase() === langName.toLowerCase() ? "#e11d48" : "rgba(255,255,255,0.06)",
-                    color: "#ffffff",
-                    border: activeLanguage.toLowerCase() === langName.toLowerCase() ? "1px solid #fb7185" : "1px solid rgba(255,255,255,0.12)",
-                    transition: "all 0.15s"
+                    background: !primaryIdxSet.has(activeServer) ? "#0284c7" : "rgba(255,255,255,0.07)",
+                    color: "#e2e8f0",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px"
                   }}
+                  title="Backup servers"
                 >
-                  {langName}
+                  <span>{!primaryIdxSet.has(activeServer) ? `Backup ${activeServer + 1}` : "More"}</span>
+                  <ChevronDown size={13} />
                 </button>
-              ))}
+              )}
             </div>
 
-            {/* Quality & Subtitles Selector + SRT Download */}
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-              <div
-                style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
-                title="Preferred playback quality (applies directly to adaptive HLS streams; on external servers also adjust Settings gear inside the player)"
-              >
-                <span style={{ fontSize: "12px", fontWeight: "700", color: "#facc15" }}>
-                  Quality:
+            {/* Compact Single Settings Pill (Quality • Audio • CC) */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowPlayerOptions((p) => !p);
+                setShowMoreServers(false);
+              }}
+              style={{
+                padding: "7px 12px",
+                fontSize: "12px",
+                fontWeight: "700",
+                borderRadius: "7px",
+                cursor: "pointer",
+                background: showPlayerOptions ? "rgba(56, 189, 248, 0.18)" : "rgba(255, 255, 255, 0.06)",
+                color: showPlayerOptions ? "#38bdf8" : "#cbd5e1",
+                border: showPlayerOptions ? "1px solid rgba(56, 189, 248, 0.45)" : "1px solid rgba(255,255,255,0.1)",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px"
+              }}
+              title="Audio language, Video quality (144p-4K), Subtitles & Options"
+            >
+              <SlidersHorizontal size={13} color="#38bdf8" />
+              <span>{activeLanguage} • {selectedQuality} • CC: {selectedSub}</span>
+              <ChevronDown size={13} />
+            </button>
+          </div>
+
+          {/* Optional Expandable Backup Servers Strip */}
+          {showMoreServers && (
+            <div style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              flexWrap: "wrap",
+              marginBottom: "12px",
+              padding: "8px 12px",
+              borderRadius: "8px",
+              background: "rgba(15, 23, 42, 0.9)",
+              border: "1px solid rgba(255,255,255,0.1)"
+            }}>
+              <span style={{ fontSize: "11.5px", fontWeight: "700", color: "#94a3b8", marginRight: "4px" }}>
+                Backup Mirrors:
+              </span>
+              {backupServers.map(({ srv, idx }) => (
+                <button
+                  key={srv.id}
+                  type="button"
+                  onClick={() => handleServerSelect(idx)}
+                  style={{
+                    padding: "5px 12px",
+                    fontSize: "12px",
+                    fontWeight: "700",
+                    borderRadius: "6px",
+                    cursor: "pointer",
+                    background: activeServer === idx ? "#f59e0b" : "#1e293b",
+                    color: activeServer === idx ? "#0f172a" : "#e2e8f0",
+                    border: "1px solid rgba(255,255,255,0.12)"
+                  }}
+                >
+                  Backup {idx + 1}
+                </button>
+              ))}
+              {safeEmbedUrl && (
+                <a
+                  href={safeEmbedUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  style={{
+                    marginLeft: "auto",
+                    color: "#38bdf8",
+                    fontSize: "12px",
+                    fontWeight: "600",
+                    textDecoration: "none",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px"
+                  }}
+                >
+                  <ExternalLink size={12} /> Open in Tab
+                </a>
+              )}
+            </div>
+          )}
+
+          {/* Optional Expandable Audio, Quality (144p-4K) & Subtitles Drawer */}
+          {showPlayerOptions && (
+            <div style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+              flexWrap: "wrap",
+              marginBottom: "12px",
+              background: "rgba(15, 23, 42, 0.92)",
+              padding: "10px 14px",
+              borderRadius: "8px",
+              border: "1px solid rgba(56, 189, 248, 0.22)"
+            }}>
+              {/* Audio Preference Selector */}
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: "700", color: "#38bdf8", marginRight: "4px" }}>
+                  <Globe size={14} /> Audio:
                 </span>
+                {available_languages.map((langName) => (
+                  <button
+                    key={langName}
+                    type="button"
+                    onClick={() => handleLanguageChange(langName)}
+                    style={{
+                      padding: "4px 10px",
+                      fontSize: "12px",
+                      fontWeight: "700",
+                      borderRadius: "14px",
+                      cursor: "pointer",
+                      background: activeLanguage.toLowerCase() === langName.toLowerCase() ? "#e11d48" : "rgba(255,255,255,0.06)",
+                      color: "#ffffff",
+                      border: activeLanguage.toLowerCase() === langName.toLowerCase() ? "1px solid #fb7185" : "1px solid rgba(255,255,255,0.12)"
+                    }}
+                  >
+                    {langName}
+                  </button>
+                ))}
+              </div>
+
+              {/* Quality, Subtitles, Strict Sandbox & SRT */}
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                 <select
                   aria-label="Preferred video quality"
                   value={selectedQuality}
                   onChange={(e) => handleQualityPrefChange(e.target.value)}
                   style={{
                     background: "#0f172a",
-                    color: "#f8fafc",
+                    color: "#facc15",
                     border: "1px solid rgba(250, 204, 21, 0.35)",
                     borderRadius: "6px",
                     padding: "4px 8px",
                     fontSize: "12px",
-                    fontWeight: "600",
+                    fontWeight: "700",
                     cursor: "pointer"
                   }}
                 >
@@ -610,56 +672,77 @@ export default function WatchPage() {
                     </option>
                   ))}
                 </select>
+
+                <select
+                  aria-label="Subtitle preference"
+                  value={selectedSub}
+                  onChange={(e) => handleSubtitleChange(e.target.value)}
+                  style={{
+                    background: "#0f172a",
+                    color: "#f8fafc",
+                    border: "1px solid rgba(255,255,255,0.2)",
+                    borderRadius: "6px",
+                    padding: "4px 8px",
+                    fontSize: "12px",
+                    fontWeight: "600",
+                    cursor: "pointer"
+                  }}
+                >
+                  <option value="Off">CC: Off</option>
+                  {available_subtitles.map((subName) => (
+                    <option key={subName} value={subName}>
+                      CC: {subName}
+                    </option>
+                  ))}
+                </select>
+
+                <a
+                  href={`https://www.opensubtitles.org/en/search2/sublanguageid-all/moviename-${encodeURIComponent(item.title)}`}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
+                    fontSize: "11.5px",
+                    fontWeight: "700",
+                    color: "#cbd5e1",
+                    background: "rgba(255,255,255,0.06)",
+                    border: "1px solid rgba(255,255,255,0.12)",
+                    padding: "4px 9px",
+                    borderRadius: "6px",
+                    textDecoration: "none"
+                  }}
+                  title="Search external .SRT / .VTT subtitles"
+                >
+                  <Download size={12} /> SRT
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStrictSandbox((prev) => !prev);
+                    setIframeLoading(true);
+                  }}
+                  style={{
+                    padding: "4px 9px",
+                    fontSize: "11.5px",
+                    fontWeight: "700",
+                    borderRadius: "6px",
+                    cursor: "pointer",
+                    background: strictSandbox ? "rgba(0, 230, 118, 0.14)" : "rgba(255,255,255,0.06)",
+                    color: strictSandbox ? "#00e676" : "#94a3b8",
+                    border: strictSandbox ? "1px solid rgba(0, 230, 118, 0.45)" : "1px solid rgba(255,255,255,0.12)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px"
+                  }}
+                >
+                  <Shield size={12} /> Sandbox: {strictSandbox ? "ON" : "OFF"}
+                </button>
               </div>
-
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: "700", color: "#00e676" }} title="Subtitle language hint passed to player (use CC inside player if needed)">
-                <Subtitles size={14} /> CC Pref:
-              </span>
-              <select
-                value={selectedSub}
-                onChange={(e) => handleSubtitleChange(e.target.value)}
-                style={{
-                  background: "#0f172a",
-                  color: "#f8fafc",
-                  border: "1px solid rgba(255,255,255,0.2)",
-                  borderRadius: "6px",
-                  padding: "4px 8px",
-                  fontSize: "12px",
-                  fontWeight: "600",
-                  cursor: "pointer"
-                }}
-              >
-                <option value="Off">Off</option>
-                {available_subtitles.map((subName) => (
-                  <option key={subName} value={subName}>
-                    {subName}
-                  </option>
-                ))}
-              </select>
-
-              <a
-                href={`https://www.opensubtitles.org/en/search2/sublanguageid-all/moviename-${encodeURIComponent(item.title)}`}
-                target="_blank"
-                rel="noreferrer noopener"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "4px",
-                  fontSize: "11.5px",
-                  fontWeight: "700",
-                  color: "#cbd5e1",
-                  background: "rgba(255,255,255,0.06)",
-                  border: "1px solid rgba(255,255,255,0.12)",
-                  padding: "4px 9px",
-                  borderRadius: "6px",
-                  textDecoration: "none"
-                }}
-                title="Search external .SRT / .VTT subtitles"
-              >
-                <Download size={12} /> SRT Subs
-              </a>
             </div>
-          </div>
+          )}
 
 
           {/* 3. Side-by-Side Video & Episode Layout (NetMirror Screenshot Exact Match) */}
