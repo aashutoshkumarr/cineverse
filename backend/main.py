@@ -237,7 +237,12 @@ def get_shelves(x_user_id: Optional[str] = Header("default_user", alias="X-User-
 def search(q: str = Query(..., min_length=1), lang: Optional[str] = "All"):
     clean_q = q.strip().lower()
     # 1. Search local catalog first (instantaneous)
-    local_matches = [m for m in CATALOG if clean_q in m.get("clean_title", "").lower() or clean_q in m.get("title", "").lower()]
+    local_matches = [
+        m for m in CATALOG
+        if clean_q in m.get("clean_title", "").lower()
+        or clean_q in m.get("title", "").lower()
+        or any(clean_q in str(alt).lower() for alt in m.get("alt_titles", []))
+    ]
     
     # 2. Also search live TMDB multi-search
     tmdb_matches = api.search_tmdb_multi(q)

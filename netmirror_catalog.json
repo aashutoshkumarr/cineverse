@@ -262,6 +262,38 @@
     "overview": "In Bombay's seedy-shiny film world, Manto and his stories are widely read and accepted. But as sectarian violence engulfs the nation, Manto makes the difficult choice of leaving his beloved Bombay. In Lahore, he finds himself bereft of friends and unable to find takers for his writings."
   },
   {
+    "id": 589174,
+    "title": "Pawn",
+    "clean_title": "Pawn",
+    "alt_titles": [
+      "Dambo",
+      "담보"
+    ],
+    "media_type": "movie",
+    "poster": "https://image.tmdb.org/t/p/w500/nNgeb1Jy18azKKDcUUdh1Hhkjbr.jpg",
+    "backdrop": "https://image.tmdb.org/t/p/w1280/n9gE9CmUIKBIB4fKbQV1ulX4nV6.jpg",
+    "rating": 8.3,
+    "year": "2020",
+    "release_date": "Sep 29, 2020",
+    "runtime_minutes": 113,
+    "badge": "Top Rated",
+    "country": "Korea",
+    "category": "K-Drama",
+    "language": "Korean",
+    "languages": [
+      "Korean",
+      "Hindi",
+      "English",
+      "Indonesian"
+    ],
+    "genres": [
+      "Comedy",
+      "Drama",
+      "Family"
+    ],
+    "overview": "A debt collector who looks intimidating, but actually has a warm heart, ends up becoming the guardian of a child, who has been left behind as collateral by her illegal immigrant mother."
+  },
+  {
     "id": 21466,
     "title": "Mera Naam Joker",
     "clean_title": "Mera Naam Joker",
