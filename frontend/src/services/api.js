@@ -190,7 +190,7 @@ export async function fetchMovieBackdrop(id, type = "") {
 }
 
 export async function fetchMovieDetail(id, type = "", s = 1, e = 1, lang = "", sub = "") {
-  const cacheKey = `cineverse_detail_${id}_${type || ""}_${s}_${lang || ""}_${sub || ""}`;
+  const cacheKey = `cineverse_detail_v3_${id}_${type || ""}_${s}_${lang || ""}_${sub || ""}`;
   try {
     const cachedRaw = sessionStorage.getItem(cacheKey);
     if (cachedRaw) {

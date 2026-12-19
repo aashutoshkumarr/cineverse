@@ -14,6 +14,7 @@ const ALLOWED_EMBED_HOSTS = new Set([
   "vidsrc.su",
   "vidsrc.pm",
   "vidprime.top",
+  "vidrock.net",
   "vidfast.pro",
   "vidfast.vc",
   "www.2embed.cc",
@@ -79,11 +80,10 @@ function buildInstantServers(tmdbId, mediaType = "movie", season = 1, episode = 
 
   return [
     { id: "vidlink", name: "Server 1", url: (isTv ? `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}` : `https://vidlink.pro/movie/${tmdbId}`) + vidlinkParam, sandbox_safe: true },
-    { id: "vidsrc_su", name: "Server 2", url: `https://vidsrc.su/embed/${prefix}/${tmdbId}${tvSuffix}${dsParam}`, sandbox_safe: true },
-    { id: "autoembed", name: "Server 3", url: (isTv ? `https://autoembed.me/tv/tmdb/${tmdbId}-${season}-${episode}` : `https://autoembed.me/movie/tmdb/${tmdbId}`) + autoembedParam, sandbox_safe: true },
-    { id: "vidsrc_pm", name: "Server 4", url: (isTv ? `https://vidprime.top/tv/${tmdbId}/${season}/${episode}` : `https://vidprime.top/movie/${tmdbId}`) + dsParam, sandbox_safe: true },
-    { id: "vidfast", name: "Server 5", url: isTv ? `https://vidfast.vc/tv/${tmdbId}/${season}/${episode}` : `https://vidfast.vc/movie/${tmdbId}`, sandbox_safe: true },
-    { id: "two_embed", name: "Server 6", url: isTv ? `https://www.2embed.cc/embedtv/${tmdbId}?s=${season}&e=${episode}` : `https://www.2embed.cc/embed/${tmdbId}`, sandbox_safe: false }
+    { id: "vidsrc_pm", name: "Server 2", url: (isTv ? `https://vidprime.top/tv/${tmdbId}/${season}/${episode}` : `https://vidprime.top/movie/${tmdbId}`) + dsParam, sandbox_safe: true },
+    { id: "vidrock", name: "Server 3", url: isTv ? `https://vidrock.net/tv/${tmdbId}/${season}/${episode}` : `https://vidrock.net/movie/${tmdbId}`, sandbox_safe: true },
+    { id: "vidsrc_su", name: "Server 4", url: `https://vidsrc.su/embed/${prefix}/${tmdbId}${tvSuffix}${dsParam}`, sandbox_safe: true },
+    { id: "two_embed", name: "Server 5", url: isTv ? `https://www.2embed.cc/embedtv/${tmdbId}?s=${season}&e=${episode}` : `https://www.2embed.cc/embed/${tmdbId}`, sandbox_safe: false }
   ];
 }
 
@@ -94,6 +94,9 @@ function buildEpisodeEmbedUrl(server, tmdbId, mediaType, season, episode) {
   if (sId === "vidlink") {
     const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
     return `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}${q}`;
+  }
+  if (sId === "vidrock") {
+    return `https://vidrock.net/tv/${tmdbId}/${season}/${episode}`;
   }
   if (sId === "autoembed") {
     const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
@@ -150,7 +153,7 @@ export default function WatchPage() {
   
   const getInitialServer = () => {
     try {
-      const saved = localStorage.getItem("cineverse_preferred_server_v2");
+      const saved = localStorage.getItem("cineverse_preferred_server_v3");
       if (saved !== null) {
         const idx = parseInt(saved, 10);
         if (!isNaN(idx) && idx >= 0 && idx < 9) return idx;
@@ -202,7 +205,7 @@ export default function WatchPage() {
     setIsPlaying(true);
     setIframeLoading(true);
     try {
-      localStorage.setItem("cineverse_preferred_server_v2", idx.toString());
+      localStorage.setItem("cineverse_preferred_server_v3", idx.toString());
     } catch (_) {}
   };
 
@@ -446,7 +449,7 @@ export default function WatchPage() {
   const primaryServerTabs = [
     { label: "Server 1", idx: 0 },
     { label: "Server 2", idx: 1 < streaming_servers.length ? 1 : 0 },
-    { label: "Multi-Lang Server", idx: 2 < streaming_servers.length ? 2 : 0 },
+    { label: "HD Quality Server", idx: 2 < streaming_servers.length ? 2 : 0 },
     { label: "Server 3", idx: 3 < streaming_servers.length ? 3 : 0 }
   ].filter((t, i, arr) => t.idx < streaming_servers.length && arr.findIndex((x) => x.idx === t.idx) === i);
 
@@ -607,7 +610,11 @@ export default function WatchPage() {
               title="Audio language, Video quality (144p-4K), Subtitles & Options"
             >
               <SlidersHorizontal size={13} color="#38bdf8" />
-              <span>{activeLanguage} • {selectedQuality} • CC: {selectedSub}</span>
+              <span>
+                {activeLanguage}
+                {streaming_servers[activeServer]?.is_direct ? ` • ${selectedQuality}` : ""}
+                {` • CC: ${selectedSub}`}
+              </span>
               <ChevronDown size={13} />
             </button>
           </div>
@@ -709,29 +716,35 @@ export default function WatchPage() {
                 ))}
               </div>
 
-              {/* Quality, Subtitles, Strict Sandbox & SRT */}
+              {/* Quality (Direct HLS only), External Quality Tip, Subtitles, Sandbox & SRT */}
               <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                <select
-                  aria-label="Preferred video quality"
-                  value={selectedQuality}
-                  onChange={(e) => handleQualityPrefChange(e.target.value)}
-                  style={{
-                    background: "#0f172a",
-                    color: "#facc15",
-                    border: "1px solid rgba(250, 204, 21, 0.35)",
-                    borderRadius: "6px",
-                    padding: "4px 8px",
-                    fontSize: "12px",
-                    fontWeight: "700",
-                    cursor: "pointer"
-                  }}
-                >
-                  {QUALITY_OPTIONS.map((qOpt) => (
-                    <option key={qOpt.value} value={qOpt.value}>
-                      {qOpt.label}
-                    </option>
-                  ))}
-                </select>
+                {(streaming_servers[activeServer]?.is_direct && directStreamUrl) ? (
+                  <select
+                    aria-label="Preferred video quality"
+                    value={selectedQuality}
+                    onChange={(e) => handleQualityPrefChange(e.target.value)}
+                    style={{
+                      background: "#0f172a",
+                      color: "#facc15",
+                      border: "1px solid rgba(250, 204, 21, 0.35)",
+                      borderRadius: "6px",
+                      padding: "4px 8px",
+                      fontSize: "12px",
+                      fontWeight: "700",
+                      cursor: "pointer"
+                    }}
+                  >
+                    {QUALITY_OPTIONS.map((qOpt) => (
+                      <option key={qOpt.value} value={qOpt.value}>
+                        {qOpt.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span style={{ fontSize: "11.5px", color: "#facc15", fontWeight: "600" }}>
+                    Blur? Try <strong>HD Quality Server</strong> &rarr; ⚙️ Quality inside player
+                  </span>
+                )}
 
                 <select
                   aria-label="Subtitle preference"

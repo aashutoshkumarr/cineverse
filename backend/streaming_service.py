@@ -107,13 +107,13 @@ def get_streaming_servers(tmdb_id, media_type="movie", season=1, episode=1, dire
         })
 
     # The top live, browser-verified embed-friendly streaming servers
-    # Using direct destination domains (no 301 hops) with vidlink.pro as Server 1
+    # Ordered by real browser playback reliability, speed, and crisp HD availability
     mirrors = [
         {"id": "vidlink", "sandbox_safe": True, "url": (f"https://vidlink.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidlink.pro/tv/{tmdb_id}/{season}/{episode}") + vidlink_param},
+        {"id": "vidsrc_pm", "sandbox_safe": True, "url": (f"https://vidprime.top/movie/{tmdb_id}" if m_type == "movie" else f"https://vidprime.top/tv/{tmdb_id}/{season}/{episode}") + ds_param},
+        {"id": "vidrock", "sandbox_safe": True, "url": f"https://vidrock.net/movie/{tmdb_id}" if m_type == "movie" else f"https://vidrock.net/tv/{tmdb_id}/{season}/{episode}"},
         {"id": "vidsrc_su", "sandbox_safe": True, "url": f"https://vidsrc.su/embed/{m_prefix}/{tmdb_id}{tv_suffix}{ds_param}"},
         {"id": "autoembed", "sandbox_safe": True, "url": (f"https://autoembed.me/movie/tmdb/{tmdb_id}" if m_type == "movie" else f"https://autoembed.me/tv/tmdb/{tmdb_id}-{season}-{episode}") + autoembed_param},
-        {"id": "vidsrc_pm", "sandbox_safe": True, "url": (f"https://vidprime.top/movie/{tmdb_id}" if m_type == "movie" else f"https://vidprime.top/tv/{tmdb_id}/{season}/{episode}") + ds_param},
-        {"id": "vidfast", "sandbox_safe": True, "url": f"https://vidfast.vc/movie/{tmdb_id}" if m_type == "movie" else f"https://vidfast.vc/tv/{tmdb_id}/{season}/{episode}"},
         {"id": "two_embed", "sandbox_safe": False, "url": f"https://www.2embed.cc/embed/{tmdb_id}" if m_type == "movie" else f"https://www.2embed.cc/embedtv/{tmdb_id}?s={season}&e={episode}"}
     ]
 
