@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Play, Info, Star, ChevronLeft, ChevronRight } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Play, Info, Star, ChevronLeft, ChevronRight, Move, RotateCcw } from "lucide-react";
 import CosmicGlobe from "./CosmicGlobe";
 import { fetchMovieDetail } from "../services/api";
 
@@ -8,6 +8,7 @@ const FALLBACK_POSTER =
   "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80";
 
 export default function HeroBanner({ movie, slides }) {
+  const navigate = useNavigate();
   const slideList = Array.isArray(slides) && slides.length > 0 ? slides : (movie ? [movie] : []);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
@@ -18,6 +19,36 @@ export default function HeroBanner({ movie, slides }) {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   });
 
+  // Draggable poster card offset (moves smoothly within the hero banner)
+  const bannerRef = useRef(null);
+  const posterCardRef = useRef(null);
+  const dragStateRef = useRef({
+    active: false,
+    moved: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    minX: -600,
+    maxX: 60,
+    minY: -220,
+    maxY: 40
+  });
+  const [posterOffset, setPosterOffset] = useState(() => {
+    try {
+      const saved = localStorage.getItem("cineverse_hero_poster_offset");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed?.x === "number" && typeof parsed?.y === "number") {
+          return { x: parsed.x, y: parsed.y };
+        }
+      }
+    } catch (_) {}
+    return { x: 0, y: 0 };
+  });
+  const [isDraggingPoster, setIsDraggingPoster] = useState(false);
+
   useEffect(() => {
     if (activeIndex >= slideList.length) {
       setActiveIndex(0);
@@ -25,14 +56,14 @@ export default function HeroBanner({ movie, slides }) {
   }, [slideList.length, activeIndex]);
 
   useEffect(() => {
-    if (slideList.length <= 1 || isHovered || isRotationPaused) return;
+    if (slideList.length <= 1 || isHovered || isRotationPaused || isDraggingPoster) return;
     const timer = setInterval(() => {
       if (!document.hidden) {
         setActiveIndex((prev) => (prev + 1) % slideList.length);
       }
     }, 6500);
     return () => clearInterval(timer);
-  }, [slideList.length, isHovered, isRotationPaused]);
+  }, [slideList.length, isHovered, isRotationPaused, isDraggingPoster]);
 
   const current = slideList[activeIndex] || slideList[0] || null;
   const currentId = current?.id;
@@ -75,8 +106,124 @@ export default function HeroBanner({ movie, slides }) {
     setActiveIndex((prev) => (prev + 1) % slideList.length);
   };
 
+  const handlePosterPointerDown = (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    // Ignore clicks on reset button inside card
+    if (e.target.closest("[data-poster-reset]")) return;
+
+    const bannerRect = bannerRef.current?.getBoundingClientRect();
+    const cardRect = posterCardRef.current?.getBoundingClientRect();
+
+    let minX = -520;
+    let maxX = 40;
+    let minY = -200;
+    let maxY = 40;
+
+    if (bannerRect && cardRect) {
+      // Natural (untranslated) card box inside banner
+      const naturalLeft = cardRect.left - posterOffset.x;
+      const naturalRight = cardRect.right - posterOffset.x;
+      const naturalTop = cardRect.top - posterOffset.y;
+      const naturalBottom = cardRect.bottom - posterOffset.y;
+      const pad = 14;
+      minX = (bannerRect.left + pad) - naturalLeft;
+      maxX = (bannerRect.right - pad) - naturalRight;
+      minY = (bannerRect.top + pad) - naturalTop;
+      maxY = (bannerRect.bottom - pad) - naturalBottom;
+    }
+
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: posterOffset.x,
+      originY: posterOffset.y,
+      currentX: posterOffset.x,
+      currentY: posterOffset.y,
+      minX: Math.min(minX, 0),
+      maxX: Math.max(maxX, 0),
+      minY: Math.min(minY, 0),
+      maxY: Math.max(maxY, 0)
+    };
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (_) {}
+    setIsDraggingPoster(true);
+  };
+
+  const handlePosterPointerMove = (e) => {
+    const st = dragStateRef.current;
+    if (!st.active || st.pointerId !== e.pointerId) return;
+    const dx = e.clientX - st.startX;
+    const dy = e.clientY - st.startY;
+    if (!st.moved && Math.hypot(dx, dy) > 5) {
+      st.moved = true;
+    }
+    const clampedX = Math.round(Math.max(st.minX, Math.min(st.maxX, st.originX + dx)));
+    const clampedY = Math.round(Math.max(st.minY, Math.min(st.maxY, st.originY + dy)));
+    st.currentX = clampedX;
+    st.currentY = clampedY;
+    setPosterOffset({ x: clampedX, y: clampedY });
+  };
+
+  const handlePosterPointerEnd = (e) => {
+    const st = dragStateRef.current;
+    if (!st.active || st.pointerId !== e.pointerId) return;
+    st.active = false;
+    setIsDraggingPoster(false);
+
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch (_) {}
+
+    if (st.moved) {
+      try {
+        localStorage.setItem(
+          "cineverse_hero_poster_offset",
+          JSON.stringify({ x: st.currentX, y: st.currentY })
+        );
+      } catch (_) {}
+    } else if (!e.target.closest("[data-poster-reset]")) {
+      navigate(`/watch/${current.id}?type=${currentMediaType}`);
+    }
+  };
+
+  const handlePosterKeyDown = (e) => {
+    const step = 18;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setPosterOffset((p) => ({ ...p, x: p.x - step }));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setPosterOffset((p) => ({ ...p, x: p.x + step }));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setPosterOffset((p) => ({ ...p, y: p.y - step }));
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setPosterOffset((p) => ({ ...p, y: p.y + step }));
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      navigate(`/watch/${current.id}?type=${currentMediaType}`);
+    }
+  };
+
+  const handleResetPoster = (e) => {
+    e.stopPropagation();
+    setPosterOffset({ x: 0, y: 0 });
+    try {
+      localStorage.removeItem("cineverse_hero_poster_offset");
+    } catch (_) {}
+  };
+
+  const isPosterMoved = Math.abs(posterOffset.x) > 4 || Math.abs(posterOffset.y) > 4;
+
   return (
     <div
+      ref={bannerRef}
       className="hero-banner"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -129,18 +276,46 @@ export default function HeroBanner({ movie, slides }) {
           </div>
         </div>
 
-        <Link
-          to={`/watch/${current.id}?type=${currentMediaType}`}
-          className="hero-poster-card"
-          aria-label={`Open ${current.title} details`}
+        <div
+          ref={posterCardRef}
+          role="button"
+          tabIndex={0}
+          aria-label={`${current.title} poster card. Drag to move or click to open details.`}
+          title="Drag to move poster anywhere (or click to open)"
+          className={`hero-poster-card ${isDraggingPoster ? "dragging" : ""}`}
+          style={{
+            transform: `translate3d(${posterOffset.x}px, ${posterOffset.y}px, 0)`
+          }}
+          onPointerDown={handlePosterPointerDown}
+          onPointerMove={handlePosterPointerMove}
+          onPointerUp={handlePosterPointerEnd}
+          onPointerCancel={handlePosterPointerEnd}
+          onKeyDown={handlePosterKeyDown}
         >
+          <div className="hero-poster-drag-badge">
+            <Move size={11} />
+            <span>Drag</span>
+          </div>
+          {isPosterMoved && (
+            <button
+              type="button"
+              data-poster-reset="true"
+              className="hero-poster-reset-btn"
+              onClick={handleResetPoster}
+              title="Reset poster position"
+              aria-label="Reset poster position"
+            >
+              <RotateCcw size={12} />
+            </button>
+          )}
           <img
             src={posterSrc}
             alt={current.title}
+            draggable={false}
             className="hero-poster-img"
             onError={() => setPosterErrorIds((prev) => ({ ...prev, [current.id]: true }))}
           />
-        </Link>
+        </div>
       </div>
 
       {slideList.length > 1 && (
