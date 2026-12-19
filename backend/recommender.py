@@ -1,6 +1,5 @@
 import os
 import pickle
-import pandas as pd
 import json
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -27,6 +26,7 @@ def load_ml_models():
         return
     try:
         if os.path.exists(MOVIE_LIST_PATH) and os.path.exists(SIMILARITY_PATH):
+            import pandas as pd
             with open(MOVIE_LIST_PATH, "rb") as f:
                 _movies_df = pickle.load(f)
             with open(SIMILARITY_PATH, "rb") as f:

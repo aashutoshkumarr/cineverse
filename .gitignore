@@ -29,6 +29,7 @@ yarn-error.log*
 # Environment & Logs
 .env
 *.log
+*.zip
 giti
 
 # Temporary / Diagnostic scripts

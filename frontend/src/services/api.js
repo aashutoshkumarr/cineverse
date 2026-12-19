@@ -17,23 +17,27 @@ const getApiBase = () => {
 
 const API_BASE = getApiBase();
 
-async function fetchWithRetry(url, retries = 2, delayMs = 2000) {
+async function fetchWithRetry(url, retries = 3, delayMs = 2000, timeoutMs = 15000) {
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timer);
       if (!res.ok) {
         if (res.status >= 500 && attempt < retries) {
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
           continue;
         }
         throw new Error(`HTTP ${res.status}`);
       }
       return await res.json();
     } catch (err) {
+      clearTimeout(timer);
       lastError = err;
       if (attempt < retries) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
       }
     }
   }
@@ -42,7 +46,7 @@ async function fetchWithRetry(url, retries = 2, delayMs = 2000) {
 
 export async function fetchHealth() {
   try {
-    return await fetchWithRetry(`${API_BASE}/health`, 1, 1500);
+    return await fetchWithRetry(`${API_BASE}/health`, 2, 1500);
   } catch (err) {
     console.error("fetchHealth error:", err);
     return { status: "offline", total_catalog: 0 };
@@ -58,7 +62,7 @@ export async function fetchMovies(page = 1, limit = 24, country = "All", categor
       category,
       language
     });
-    return await fetchWithRetry(`${API_BASE}/movies?${params}`, 2, 2000);
+    return await fetchWithRetry(`${API_BASE}/movies?${params}`, 4, 1500);
   } catch (err) {
     console.error("fetchMovies error:", err);
     return { results: [], total: 0, page, has_more: false };
@@ -67,7 +71,7 @@ export async function fetchMovies(page = 1, limit = 24, country = "All", categor
 
 export async function fetchShelves() {
   try {
-    return await fetchWithRetry(`${API_BASE}/shelves`, 2, 2000);
+    return await fetchWithRetry(`${API_BASE}/shelves`, 4, 1500);
   } catch (err) {
     console.error("fetchShelves error:", err);
     return [];
@@ -77,7 +81,7 @@ export async function fetchShelves() {
 export async function searchMovies(q, lang = "All") {
   try {
     const langParam = lang && lang !== "All" ? `&lang=${encodeURIComponent(lang)}` : "";
-    return await fetchWithRetry(`${API_BASE}/search?q=${encodeURIComponent(q)}${langParam}`, 1, 1500);
+    return await fetchWithRetry(`${API_BASE}/search?q=${encodeURIComponent(q)}${langParam}`, 3, 1500);
   } catch (err) {
     console.error("searchMovies error:", err);
     return { results: [], count: 0 };
@@ -89,7 +93,7 @@ export async function fetchMovieDetail(id, type = "", s = 1, e = 1, lang = "", s
     const typeQuery = (type && type !== "null" && type !== "undefined") ? `&type=${type}` : "";
     const langQuery = lang ? `&lang=${encodeURIComponent(lang)}` : "";
     const subQuery = sub ? `&sub=${encodeURIComponent(sub)}` : "";
-    return await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}${langQuery}${subQuery}`, 2, 2000);
+    return await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}${langQuery}${subQuery}`, 4, 1500);
   } catch (err) {
     console.error("fetchMovieDetail error:", err);
     return null;

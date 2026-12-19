@@ -1,0 +1,17 @@
+name: Keep Render Backend Warm
+
+on:
+  schedule:
+    # Ping every 12 minutes so Render free tier stays warm and responsive 24/7
+    - cron: "*/12 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render API Health Endpoint
+        run: |
+          curl -fsS --max-time 60 --retry 2 --retry-delay 5 https://cineverse-api-2m54.onrender.com/api/health
+          echo ""
+          echo "Render backend is awake and healthy!"
