@@ -76,14 +76,14 @@ graph TD
 
     subgraph DataML["Data & ML Layer"]
         Pickle["🧠 5k TMDB Cosine Similarity Vectors"]
-        Catalog["🗂️ 2,500+ Curated Titles (netmirror_catalog.json)"]
+        Catalog["🗂️ 2,530+ Curated Titles (netmirror_catalog.json)"]
     end
 
     subgraph CDNStreams["Global High-Speed CDN Mirrors"]
         Server1["🚀 Server 1 (vidsrc.su)"]
         Server2["⚡ Server 2 (vidlink.pro)"]
-        Server3["🛡️ Server 3 (vidsrc.pm)"]
-        Server4["🌐 Server 4 (nontongo.win)"]
+        Server3["🌐 Multi-Lang (autoembed.co)"]
+        Server4["🛡️ Server 3 (vidsrc.pm)"]
     end
 
     Client --> UI
@@ -157,8 +157,10 @@ cineverse/
 │   │   ├── 📁 components/            # Reusable UI modules
 │   │   │   ├── Navbar.jsx            # Pill capsule search bar & instant recommendations
 │   │   │   ├── MovieCard.jsx         # Card badges, circular ratings & release year
-│   │   │   ├── VideoPlayer.jsx       # Multi-server video player with error boundary
-│   │   │   ├── HeroBanner.jsx        # Spotlight cinema hero slider
+│   │   │   ├── VideoPlayer.jsx       # Adaptive HLS/Direct video player (144p-4K)
+│   │   │   ├── TrailerPlayer.jsx     # Click-to-play privacy-enhanced trailer hub
+│   │   │   ├── HeroBanner.jsx        # Personalized spotlight hero with movable poster card
+│   │   │   ├── CosmicGlobe.jsx       # Interactive 3D wireframe globe hero canvas
 │   │   │   └── MovieShelf.jsx        # Horizontal scrolling shelves
 │   │   ├── 📁 pages/                 # Route views
 │   │   │   ├── HomePage.jsx          # Infinite Scroll feed & country filters
@@ -178,7 +180,7 @@ cineverse/
 │       ├── browse-preview.png
 │       └── search-cards-preview.png
 │
-├── 📄 netmirror_catalog.json          # Curated 2,500+ authentic movies & TV series
+├── 📄 netmirror_catalog.json          # Curated 2,530+ authentic movies, anime & TV series
 ├── 📄 Movie-Recommendation-System.ipynb # ML Training & exploratory analysis notebook
 ├── 📄 START_CINEVERSE.bat             # 1-Click launcher for Windows
 ├── 📄 requirements.txt                # Python backend dependencies
@@ -193,7 +195,8 @@ cineverse/
 
 | Capability | Implementation | Benefit |
 | :--- | :--- | :--- |
-| **Instant Streaming** | Top-ranked verified mirrors (`vidsrc.su`, `vidlink.pro`, `vidsrc.pm`, `nontongo`) | Zero "refused to connect" errors; instant 1-click playback |
+| **Instant Streaming** | `t = 0ms` parallel iframe mounting (`vidsrc.su`, `vidlink.pro`, `autoembed.co`, `vidsrc.pm`) | NetMirror-style clean 4-pill switcher & zero-wait playback startup |
+| **Anime & Global Shelves** | Dedicated Anime Action, Romance/Ghibli, K-Drama, C-Drama & Bollywood shelves | Curated 2,530+ catalog with alt-title search (`Pawn` / `Dambo`, Anime, Dramas) |
 | **TV Series Tracking** | Dynamic Season & Episode mapping with authentic episode stills | Real-time multi-season navigation for global & regional series |
 | **Hybrid ML Recommender** | Content-based Cosine Similarity vectors mapped to curated catalog | Guaranteed authentic posters & ratings with zero generic fallbacks |
 | **Infinite Continuous Feed** | `IntersectionObserver` with advance 400px rootMargin pre-loading | Eliminates manual "Load More" buttons for frictionless browsing |

@@ -45,8 +45,11 @@ export default function App() {
               <img src="/cineverse-card.png" alt="Cineverse" style={{ width: "20px", height: "20px", borderRadius: "5px" }} />
               <span>Cineverse — Your Universe of Entertainment</span>
             </p>
-            <p>
-              Clean, Ad-Free Movie Discovery • Zero Pop-ups • No Unwanted Redirects • 24/7 Cloud Streaming
+            <p style={{ marginBottom: "6px" }}>
+              AI-Powered Discovery • Multi-Server Playback • 2,530+ Movies, Anime &amp; Series • 24/7 Cloud Deployment
+            </p>
+            <p style={{ fontSize: "11.5px", color: "#475569" }}>
+              Metadata &amp; artwork sourced via TMDB API • Built with FastAPI, React 19 &amp; TF-IDF Cosine Similarity
             </p>
           </div>
         </footer>

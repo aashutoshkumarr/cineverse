@@ -1,15 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { fetchWatchlist, removeFromWatchlist } from "../services/api";
 import { Link } from "react-router-dom";
-import { Bookmark, Trash2, Play } from "lucide-react";
+import { Bookmark, Trash2 } from "lucide-react";
 
 export default function WatchlistPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    loadWatchlist();
-  }, []);
 
   const loadWatchlist = () => {
     setLoading(true);
@@ -17,6 +13,10 @@ export default function WatchlistPage() {
       .then((data) => setItems(data))
       .finally(() => setLoading(false));
   };
+
+  useEffect(() => {
+    loadWatchlist();
+  }, []);
 
   const handleRemove = async (e, tmdbId) => {
     e.preventDefault();

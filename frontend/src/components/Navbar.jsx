@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { Search, Film, Bookmark, Clock, X } from "lucide-react";
+import { Bookmark, Clock, X } from "lucide-react";
 import { searchMovies, fetchWatchlist, fetchHistory, saveRecentSearch, saveRecentInteraction } from "../services/api";
 
 export default function Navbar() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
-  const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [watchlistCount, setWatchlistCount] = useState(0);
   const [historyCount, setHistoryCount] = useState(0);
@@ -31,7 +30,6 @@ export default function Navbar() {
     }
 
     const timer = setTimeout(async () => {
-      setIsSearching(true);
       try {
         const data = await searchMovies(query);
         const list = data.results || [];
@@ -45,8 +43,6 @@ export default function Navbar() {
         }
       } catch (err) {
         console.error(err);
-      } finally {
-        setIsSearching(false);
       }
     }, 280);
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { fetchHistory, clearHistory } from "../services/api";
 import { Link } from "react-router-dom";
-import { Clock, Trash2, ArrowLeft } from "lucide-react";
+import { Clock, Trash2 } from "lucide-react";
 import MovieCard from "../components/MovieCard";
 
 export default function HistoryPage() {
