@@ -2,8 +2,8 @@ name: Keep Render Backend Warm
 
 on:
   schedule:
-    # Ping every 8 minutes so Render free tier stays warm reliably despite GitHub cron jitter
-    - cron: "*/8 * * * *"
+    # Ping every 14 minutes to stay safely under Render free-tier edge rate limits
+    - cron: "*/14 * * * *"
   workflow_dispatch:
 
 jobs:
