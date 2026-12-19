@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Play, Info, Star } from "lucide-react";
+import CosmicGlobe from "./CosmicGlobe";
 
 export default function HeroBanner({ movie }) {
   if (!movie) return null;
@@ -15,6 +16,7 @@ export default function HeroBanner({ movie }) {
       }}
     >
       <div className="hero-overlay" />
+      <CosmicGlobe />
       <div className="hero-content">
         <span className="hero-tag">🔥 Featured Blockbuster</span>
         <h1 className="hero-title">{movie.title}</h1>

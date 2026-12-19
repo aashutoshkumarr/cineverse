@@ -6,6 +6,30 @@ import TrailerPlayer from "../components/TrailerPlayer";
 import VideoPlayer from "../components/VideoPlayer";
 import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe, Subtitles, Download, Shield } from "lucide-react";
 
+const ALLOWED_EMBED_HOSTS = new Set([
+  "player.vidzee.wtf",
+  "vidlink.pro",
+  "autoembed.co",
+  "vidsrc.su",
+  "vidsrc.pm",
+  "vidfast.pro",
+  "www.2embed.cc",
+  "2embed.cc",
+  "vidjoy.pro",
+  "www.youtube-nocookie.com",
+  "youtube-nocookie.com"
+]);
+
+function isTrustedEmbedUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "https:" && ALLOWED_EMBED_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 export default function WatchPage() {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -237,6 +261,7 @@ export default function WatchPage() {
   };
   const ratingVal = parseFloat(item?.rating || 7.5);
   const currentEmbedUrl = streaming_servers[activeServer]?.url || streaming_servers[0]?.url || "";
+  const safeEmbedUrl = isTrustedEmbedUrl(currentEmbedUrl) ? currentEmbedUrl : "";
   const directStreamUrl = direct_stream?.playback_url || null;
 
   // Grounded media type and TV series status
@@ -393,9 +418,9 @@ export default function WatchPage() {
               <span>Ad-Shield: {adShieldEnabled ? "ON" : "OFF"}</span>
             </button>
 
-            {currentEmbedUrl && (
+            {safeEmbedUrl && (
               <a
-                href={currentEmbedUrl}
+                href={safeEmbedUrl}
                 target="_blank"
                 rel="noreferrer noopener"
                 style={{
@@ -613,22 +638,32 @@ export default function WatchPage() {
                       ⚡ Slow? Switch to Server {((activeServer + 1) % (streaming_servers.length || 9)) + 1}
                     </button>
                   )}
-                  <iframe
-                    key={`${currentEmbedUrl}-${activeServer}-${season}-${episode}-${adShieldEnabled}`}
-                    src={currentEmbedUrl}
-                    title={item.title}
-                    style={{ width: "100%", height: "100%", border: "none", display: "block" }}
-                    sandbox={(adShieldEnabled && (streaming_servers[activeServer]?.sandbox_safe !== false)) ? "allow-scripts allow-same-origin allow-forms allow-presentation" : undefined}
-                    referrerPolicy="no-referrer"
-                    loading="eager"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-                    allowFullScreen
-                    onLoad={() => {
-                      if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
-                      setIframeLoading(false);
-                      setShowSlowWarning(false);
-                    }}
-                  />
+                  {safeEmbedUrl ? (
+                    <iframe
+                      key={`${safeEmbedUrl}-${activeServer}-${season}-${episode}-${adShieldEnabled}`}
+                      src={safeEmbedUrl}
+                      title={item.title}
+                      style={{ width: "100%", height: "100%", border: "none", display: "block" }}
+                      sandbox={(adShieldEnabled && (streaming_servers[activeServer]?.sandbox_safe !== false)) ? "allow-scripts allow-same-origin allow-forms allow-presentation" : undefined}
+                      referrerPolicy="no-referrer"
+                      loading="eager"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                      allowFullScreen
+                      onLoad={() => {
+                        if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
+                        setIframeLoading(false);
+                        setShowSlowWarning(false);
+                      }}
+                    />
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", gap: "10px", padding: "24px", textAlign: "center", color: "#cbd5e1", background: "#050d1d" }}>
+                      <Shield size={32} color="#38bdf8" />
+                      <div style={{ fontSize: "15px", fontWeight: "700" }}>Playback source unavailable or blocked by origin validation.</div>
+                      <button type="button" onClick={handleNextServer} className="btn-primary" style={{ padding: "8px 18px", fontSize: "13px" }}>
+                        Switch Server
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -4,7 +4,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
-from fastapi import FastAPI, Query, HTTPException, Body, Header
+from fastapi import FastAPI, Query, HTTPException, Body, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, HttpUrl
 from typing import Optional, List
@@ -55,6 +55,14 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 # Load catalog once at startup
 CATALOG_PATH = os.path.join(BASE_DIR, "netmirror_catalog.json")
@@ -417,7 +425,7 @@ def fetch_tmdb_extended(movie_id, media_type="movie"):
                     if v.get("site") == "YouTube" and v.get("type") in ["Trailer", "Teaser", "Clip"]:
                         trailer_obj = {
                             "name": v.get("name", "Official Trailer"),
-                            "embed_url": f"https://www.youtube.com/embed/{v.get('key')}?rel=0",
+                            "embed_url": f"https://www.youtube-nocookie.com/embed/{v.get('key')}?rel=0",
                             "youtube_key": v.get("key")
                         }
                         if v.get("type") == "Trailer":
@@ -688,11 +696,12 @@ def add_custom_stream(
     inp: CustomStreamInput,
     x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")
 ):
-    # 1. Admin Authentication Check
+    # 1. Admin Authentication Check (always fail closed if secret is unset)
     admin_secret = os.getenv("ADMIN_API_KEY")
-    if admin_secret:
-        if not x_admin_key or x_admin_key != admin_secret:
-            raise HTTPException(status_code=403, detail="Forbidden: Invalid or missing X-Admin-Key")
+    if not admin_secret:
+        raise HTTPException(status_code=503, detail="Forbidden: ADMIN_API_KEY is not configured")
+    if not x_admin_key or x_admin_key != admin_secret:
+        raise HTTPException(status_code=403, detail="Forbidden: Invalid or missing X-Admin-Key")
     
     # 2. URL Scheme Validation (Only allow secure http, https, hls streams)
     parsed = urlparse(inp.playback_url)
