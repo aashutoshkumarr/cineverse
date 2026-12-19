@@ -205,7 +205,20 @@ def get_shelves(x_user_id: Optional[str] = Header("default_user", alias="X-User-
     
     # Curated categories
     cartoons = [m for m in CATALOG if m.get("category") == "Animation"]
-    anime = [m for m in CATALOG if m.get("category") == "Anime"]
+
+    anime_priority = [
+        1429, 85937, 95479, 13916, 127532, 209867, 37854, 31910,
+        31911, 114410, 88803, 240411, 46298, 65930, 42509, 30984, 120089, 63926
+    ]
+    anime_romance_priority = [
+        372058, 110070, 271607, 75214, 378064, 916224, 85991, 129,
+        4935, 504253, 220542, 83121, 230059, 61663, 207250, 68854,
+        196944, 65648, 8392, 652837, 119100, 123876, 1043, 139130
+    ]
+    anime_favs = [m for aid in anime_priority for m in CATALOG if m.get("id") == aid]
+    anime_others = [m for m in CATALOG if m.get("category") == "Anime" and m.get("id") not in anime_priority and m.get("id") not in anime_romance_priority]
+    anime = anime_favs + anime_others
+    anime_romance = [m for aid in anime_romance_priority for m in CATALOG if m.get("id") == aid]
     
     kdrama_priority = [93405, 200709, 99966, 117376, 127529, 215072, 96648, 113268, 233347]
     kdrama_favs = [m for kid in kdrama_priority for m in CATALOG if m.get("id") == kid]
@@ -222,7 +235,8 @@ def get_shelves(x_user_id: Optional[str] = Header("default_user", alias="X-User-
 
     shelves.extend([
         {"id": "cartoons", "title": "🧸 Cartoons & Nostalgia (Doraemon, Shin-chan, Bheem, Tom & Jerry)", "tag": "Cartoons", "items": take(cartoons, 10)},
-        {"id": "anime", "title": "⚔️ Top Anime & Japanese Animation", "tag": "AniList Live", "items": take(anime, 10)},
+        {"id": "anime", "title": "⚔️ Top Anime & Japanese Action Legends", "tag": "Anime Top Picks", "items": take(anime, 16)},
+        {"id": "anime_romance", "title": "💖 Romance, Slice of Life & Studio Ghibli Anime", "tag": "Anime Favorites", "items": take(anime_romance, 16)},
         {"id": "kdrama", "title": "🇰🇷 Top K-Dramas & Korean Cinema", "tag": "K-Drama", "items": take(kdrama, 10)},
         {"id": "hindi", "title": "🇮🇳 Bollywood & Hindi Cinema Blockbusters", "tag": "Bollywood", "items": take(hindi, 10)},
         {"id": "south", "title": "🏹 South Indian Pan-India Action (Tollywood, Kollywood, Mollywood)", "tag": "South Action", "items": take(south, 10)},
