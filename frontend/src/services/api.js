@@ -36,7 +36,7 @@ function getUserHeaders(extra = {}) {
   return { "X-User-Id": getUserId(), ...extra };
 }
 
-async function fetchWithRetry(url, retries = 3, delayMs = 2000, timeoutMs = 15000, headers = {}) {
+async function fetchWithRetry(url, retries = 2, delayMs = 900, timeoutMs = 25000, headers = {}) {
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
@@ -72,6 +72,30 @@ export async function fetchHealth() {
   }
 }
 
+export function getCachedFeed() {
+  try {
+    const raw = localStorage.getItem("cineverse_cache_feed_v1");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.results) && Date.now() - (parsed.ts || 0) < 1000 * 60 * 30) {
+      return parsed;
+    }
+  } catch (_) {}
+  return null;
+}
+
+export function getCachedShelves() {
+  try {
+    const raw = localStorage.getItem("cineverse_cache_shelves_v1");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.data) && Date.now() - (parsed.ts || 0) < 1000 * 60 * 30) {
+      return parsed.data;
+    }
+  } catch (_) {}
+  return null;
+}
+
 export async function fetchMovies(page = 1, limit = 24, country = "All", category = "All", language = "All") {
   try {
     const params = new URLSearchParams({
@@ -81,7 +105,13 @@ export async function fetchMovies(page = 1, limit = 24, country = "All", categor
       category,
       language
     });
-    return await fetchWithRetry(`${API_BASE}/movies?${params}`, 4, 1500);
+    const data = await fetchWithRetry(`${API_BASE}/movies?${params}`, 2, 900, 25000);
+    if (page === 1 && country === "All" && category === "All" && language === "All" && Array.isArray(data?.results) && data.results.length > 0) {
+      try {
+        localStorage.setItem("cineverse_cache_feed_v1", JSON.stringify({ ...data, ts: Date.now() }));
+      } catch (_) {}
+    }
+    return data;
   } catch (err) {
     console.error("fetchMovies error:", err);
     return { results: [], total: 0, page, has_more: false };
@@ -90,7 +120,13 @@ export async function fetchMovies(page = 1, limit = 24, country = "All", categor
 
 export async function fetchShelves() {
   try {
-    return await fetchWithRetry(`${API_BASE}/shelves`, 4, 1500, 15000, getUserHeaders());
+    const data = await fetchWithRetry(`${API_BASE}/shelves`, 2, 900, 25000, getUserHeaders());
+    if (Array.isArray(data) && data.length > 0) {
+      try {
+        localStorage.setItem("cineverse_cache_shelves_v1", JSON.stringify({ data, ts: Date.now() }));
+      } catch (_) {}
+    }
+    return data;
   } catch (err) {
     console.error("fetchShelves error:", err);
     return [];
@@ -107,12 +143,38 @@ export async function searchMovies(q, lang = "All") {
   }
 }
 
+export async function fetchMovieBackdrop(id, type = "") {
+  try {
+    const typeQuery = (type && type !== "null" && type !== "undefined") ? `&type=${type}` : "";
+    return await fetchWithRetry(`${API_BASE}/movie/${id}?lite=true${typeQuery}`, 1, 700, 12000);
+  } catch (_) {
+    return null;
+  }
+}
+
 export async function fetchMovieDetail(id, type = "", s = 1, e = 1, lang = "", sub = "") {
+  const cacheKey = `cineverse_detail_${id}_${type || ""}_${s}_${lang || ""}_${sub || ""}`;
+  try {
+    const cachedRaw = sessionStorage.getItem(cacheKey);
+    if (cachedRaw) {
+      const parsed = JSON.parse(cachedRaw);
+      if (parsed && parsed.data && Date.now() - (parsed.ts || 0) < 1000 * 60 * 10) {
+        return parsed.data;
+      }
+    }
+  } catch (_) {}
+
   try {
     const typeQuery = (type && type !== "null" && type !== "undefined") ? `&type=${type}` : "";
     const langQuery = lang ? `&lang=${encodeURIComponent(lang)}` : "";
     const subQuery = sub ? `&sub=${encodeURIComponent(sub)}` : "";
-    return await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}${langQuery}${subQuery}`, 4, 1500, 15000, getUserHeaders());
+    const data = await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}${langQuery}${subQuery}`, 2, 900, 25000, getUserHeaders());
+    if (data && data.item) {
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() }));
+      } catch (_) {}
+    }
+    return data;
   } catch (err) {
     console.error("fetchMovieDetail error:", err);
     return null;

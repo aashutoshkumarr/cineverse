@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 from fastapi import FastAPI, Query, HTTPException, Body, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, HttpUrl
 from typing import Optional, List
 from dotenv import load_dotenv
@@ -47,6 +48,7 @@ if custom_origins:
         if o and o not in allowed_origins_list:
             allowed_origins_list.append(o)
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins_list,
@@ -277,6 +279,8 @@ import requests
 import time
 from datetime import datetime
 
+_tmdb_session = requests.Session()
+
 # Bounded In-Memory Cache with TTL & Max Capacity to prevent memory leaks
 class BoundedTTLCache:
     def __init__(self, maxsize=500, ttl_seconds=3600):
@@ -395,7 +399,7 @@ def fetch_tmdb_extended(movie_id, media_type="movie"):
                 "api_key": api.TMDB_API_KEY,
                 "append_to_response": "aggregate_credits,credits,videos,watch/providers"
             }
-            res = requests.get(url, params=params, headers=headers_tmdb, timeout=2.0)
+            res = _tmdb_session.get(url, params=params, headers=headers_tmdb, timeout=2.5)
             if res.status_code == 200:
                 data = res.json()
                 cast_list = []
@@ -488,7 +492,7 @@ def fetch_season_episodes(tv_id: int, season_num: int):
         return _extended_cache[cache_k]
     try:
         url = f"{api.TMDB_BASE_URL}/tv/{tv_id}/season/{season_num}"
-        res = requests.get(url, params={"api_key": api.TMDB_API_KEY}, headers=headers_tmdb, timeout=2.0)
+        res = _tmdb_session.get(url, params={"api_key": api.TMDB_API_KEY}, headers=headers_tmdb, timeout=2.5)
         if res.status_code == 200:
             s_data = res.json()
             p_path = s_data.get("poster_path")
@@ -522,6 +526,7 @@ def get_movie_detail(
     e: Optional[int] = 1,
     lang: Optional[str] = None,
     sub: Optional[str] = None,
+    lite: bool = False,
     x_user_id: Optional[str] = Header("default_user", alias="X-User-Id")
 ):
     # Find in local catalog
@@ -544,6 +549,16 @@ def get_movie_detail(
     else:
         media_type = "movie"
     
+    if lite:
+        ext = fetch_tmdb_extended(movie_id, media_type)
+        if ext and ext.get("backdrop"):
+            if not item:
+                item = {"id": movie_id}
+            else:
+                item = dict(item)
+            item["backdrop"] = ext["backdrop"]
+        return {"item": item or {"id": movie_id}, "current_thumbnail": (ext or {}).get("backdrop")}
+
     # Try fetching extended TMDB info & season episodes concurrently when TV series
     if media_type != "movie":
         with ThreadPoolExecutor(max_workers=2) as pool:

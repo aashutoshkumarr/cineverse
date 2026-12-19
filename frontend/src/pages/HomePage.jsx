@@ -3,11 +3,14 @@ import HeroBanner from "../components/HeroBanner";
 import FilterBar from "../components/FilterBar";
 import MovieShelf from "../components/MovieShelf";
 import MovieCard from "../components/MovieCard";
-import { fetchShelves, fetchMovies, fetchHistory, fetchRecommendations, getPersonalHeroSignals } from "../services/api";
+import { fetchShelves, fetchMovies, fetchHistory, fetchRecommendations, getPersonalHeroSignals, getCachedShelves, getCachedFeed } from "../services/api";
 import { Compass, ArrowUp } from "lucide-react";
 
 export default function HomePage() {
-  const [shelves, setShelves] = useState([]);
+  const cachedShelves = getCachedShelves();
+  const cachedFeed = getCachedFeed();
+
+  const [shelves, setShelves] = useState(() => cachedShelves || []);
   const [heroSlides, setHeroSlides] = useState([]);
 
   // Filters
@@ -23,12 +26,12 @@ export default function HomePage() {
   const [loadingFilter, setLoadingFilter] = useState(false);
 
   // Continuous Discovery Feed Infinite Stream (Unfiltered)
-  const [feedMovies, setFeedMovies] = useState([]);
+  const [feedMovies, setFeedMovies] = useState(() => cachedFeed?.results || []);
   const [feedPage, setFeedPage] = useState(1);
-  const [feedTotalPages, setFeedTotalPages] = useState(1);
-  const [feedTotalItems, setFeedTotalItems] = useState(0);
-  const [loadingFeed, setLoadingFeed] = useState(true);
-  const [loadingShelves, setLoadingShelves] = useState(true);
+  const [feedTotalPages, setFeedTotalPages] = useState(() => cachedFeed?.total_pages || 1);
+  const [feedTotalItems, setFeedTotalItems] = useState(() => cachedFeed?.total_items || 0);
+  const [loadingFeed, setLoadingFeed] = useState(() => !cachedFeed?.results?.length);
+  const [loadingShelves, setLoadingShelves] = useState(() => !cachedShelves?.length);
   const [reloadNonce, setReloadNonce] = useState(0);
 
   // Floating Back to Top
@@ -48,10 +51,10 @@ export default function HomePage() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // 1. Initial Load: Personalized Rotating Hero Spotlight, Shelves, and Initial Feed
+  // 1. Initial Load: Hydrate instantly from cache if available, then refresh silently from API
   useEffect(() => {
     let cancelled = false;
-    setLoadingShelves(true);
+    if (!cachedShelves?.length) setLoadingShelves(true);
 
     Promise.allSettled([fetchShelves(), fetchHistory()])
       .then(([shelvesRes, historyRes]) => {

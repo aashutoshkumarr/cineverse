@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Play, Info, Star, ChevronLeft, ChevronRight, Move, RotateCcw } from "lucide-react";
 import CosmicGlobe from "./CosmicGlobe";
-import { fetchMovieDetail } from "../services/api";
+import { fetchMovieBackdrop } from "../services/api";
 
 const FALLBACK_POSTER =
   "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80";
@@ -70,11 +70,11 @@ export default function HeroBanner({ movie, slides }) {
   const currentMediaType = current?.media_type || (current?.category === "Anime" ? "tv" : "movie");
   const currentNativeBackdrop = current?.backdrop || null;
 
-  // Fetch true widescreen TMDB backdrop when catalog item only has vertical poster
+  // Fetch lightweight widescreen TMDB backdrop when catalog item only has vertical poster
   useEffect(() => {
     if (!currentId || currentNativeBackdrop || backdropCache[currentId] !== undefined) return;
     let cancelled = false;
-    fetchMovieDetail(currentId, currentMediaType)
+    fetchMovieBackdrop(currentId, currentMediaType)
       .then((data) => {
         if (cancelled) return;
         const foundBackdrop = data?.item?.backdrop || data?.current_thumbnail || "";

@@ -41,6 +41,38 @@ function isTrustedEmbedUrl(rawUrl) {
   }
 }
 
+function buildEpisodeEmbedUrl(server, tmdbId, mediaType, season, episode) {
+  if (!server || !server.url) return "";
+  if (server.is_direct || mediaType === "movie") return server.url;
+  const sId = server.id;
+  if (sId === "vidlink") {
+    const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
+    return `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}${q}`;
+  }
+  if (sId === "autoembed") {
+    const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
+    return `https://autoembed.co/tv/tmdb/${tmdbId}-${season}-${episode}${q}`;
+  }
+  if (sId === "vidsrc_su" || sId === "vidsrc_pm") {
+    const host = sId === "vidsrc_su" ? "https://vidsrc.su" : "https://vidsrc.pm";
+    const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
+    return `${host}/embed/tv/${tmdbId}/${season}/${episode}${q}`;
+  }
+  if (sId === "vidfast") {
+    return `https://vidfast.pro/tv/${tmdbId}/${season}/${episode}`;
+  }
+  if (sId === "vidjoy") {
+    return `https://vidjoy.pro/embed/tv/${tmdbId}/${season}/${episode}`;
+  }
+  if (sId === "two_embed") {
+    return `https://www.2embed.cc/embedtv/${tmdbId}?s=${season}&e=${episode}`;
+  }
+  if (sId === "vidzee") {
+    return `https://player.vidzee.wtf/embed/tv/${tmdbId}/${season}/${episode}`;
+  }
+  return server.url;
+}
+
 export default function WatchPage() {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -85,6 +117,8 @@ export default function WatchPage() {
   const [playerMode, setPlayerMode] = useState("servers"); // Default to 10 Servers
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [slowWakeNotice, setSlowWakeNotice] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [added, setAdded] = useState(false);
   const shouldAutoWatch = searchParams.get("watch") === "1" || searchParams.get("play") === "true";
   const [isWatchMode, setIsWatchMode] = useState(shouldAutoWatch);
@@ -99,18 +133,18 @@ export default function WatchPage() {
   useEffect(() => {
     setIframeLoading(true);
     setShowSlowWarning(false);
-    // Reveal the iframe within 1.8s even if third-party subresources delay window.onload
+    // Reveal the iframe promptly within 850ms so players with slow ad/analytics subresources still render
     const revealTimer = setTimeout(() => {
       setIframeLoading(false);
-    }, 1800);
+    }, 850);
     slowTimerRef.current = setTimeout(() => {
       setShowSlowWarning(true);
-    }, 5500);
+    }, 3200);
     return () => {
       clearTimeout(revealTimer);
       if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
     };
-  }, [activeServer, season, episode, id]);
+  }, [activeServer, season, episode, id, adShieldEnabled]);
 
   const handleServerSelect = (idx) => {
     setActiveServer(idx);
@@ -155,8 +189,10 @@ export default function WatchPage() {
     if (isNewTitle) {
       setLoading(true);
     }
+    setSlowWakeNotice(false);
+    const wakeTimer = setTimeout(() => setSlowWakeNotice(true), 4000);
     let cancelled = false;
-    fetchMovieDetail(id, mediaTypeParam, season, episode, selectedLang, selectedSub)
+    fetchMovieDetail(id, mediaTypeParam, season, 1, selectedLang, selectedSub)
       .then((data) => {
         if (cancelled) return;
         loadedIdRef.current = id;
@@ -170,16 +206,29 @@ export default function WatchPage() {
             setSelectedLang(data.selected_language);
           }
         }
-        const maxServers = data?.streaming_servers?.length || 0;
+        const srvList = data?.streaming_servers || [];
+        const maxServers = srvList.length;
         if (maxServers > 0) {
-          setActiveServer((prev) => (prev >= maxServers ? 0 : prev));
+          setActiveServer((prev) => {
+            const safeIdx = prev >= maxServers ? 0 : prev;
+            // Avoid auto-starting on vidzee if it sends X-Frame-Options: SAMEORIGIN
+            if (srvList[safeIdx]?.id === "vidzee") {
+              const altIdx = srvList.findIndex((s) => s.id !== "vidzee");
+              return altIdx >= 0 ? altIdx : 0;
+            }
+            return safeIdx;
+          });
         }
       })
       .finally(() => {
+        clearTimeout(wakeTimer);
         if (!cancelled) setLoading(false);
       });
-    return () => { cancelled = true; };
-  }, [id, mediaTypeParam, season, episode, selectedLang, selectedSub]);
+    return () => {
+      cancelled = true;
+      clearTimeout(wakeTimer);
+    };
+  }, [id, mediaTypeParam, season, selectedLang, selectedSub, reloadNonce]);
 
   const handleWatchFreeClick = () => {
     setIsWatchMode(true);
@@ -233,19 +282,33 @@ export default function WatchPage() {
 
   if (loading) {
     return (
-      <div className="container" style={{ textAlign: "center", padding: "120px 0" }}>
-        <h2 style={{ color: "#94a3b8" }}>Loading movie details...</h2>
+      <div className="container" style={{ textAlign: "center", padding: "110px 20px" }}>
+        <div className="infinite-scroll-spinner" style={{ margin: "0 auto 16px" }} />
+        <h2 style={{ color: "#e2e8f0", marginBottom: "8px" }}>Loading stream & details...</h2>
+        <p style={{ color: "#94a3b8", fontSize: "14px" }}>
+          {slowWakeNotice
+            ? "Waking up cloud server (free-tier cold start takes ~20s once). Hang tight..."
+            : "Preparing HD servers and episode list..."}
+        </p>
       </div>
     );
   }
 
   if (!detail || !detail.item) {
     return (
-      <div className="container" style={{ textAlign: "center", padding: "100px 0" }}>
-        <h2>Title not found</h2>
-        <Link to="/" className="btn-primary" style={{ marginTop: "20px" }}>
-          Back to Home
-        </Link>
+      <div className="container" style={{ textAlign: "center", padding: "100px 20px" }}>
+        <h2 style={{ color: "#f8fafc", marginBottom: "10px" }}>Server took too long to respond</h2>
+        <p style={{ color: "#94a3b8", marginBottom: "20px", fontSize: "14px" }}>
+          The cloud backend was waking up or TMDB timed out. Tap Retry to load immediately.
+        </p>
+        <div style={{ display: "flex", justifyContent: "center", gap: "12px", flexWrap: "wrap" }}>
+          <button type="button" onClick={() => setReloadNonce((n) => n + 1)} className="btn-primary">
+            🔄 Retry Now
+          </button>
+          <Link to="/" className="btn-secondary">
+            Back to Home
+          </Link>
+        </div>
       </div>
     );
   }
@@ -288,15 +351,17 @@ export default function WatchPage() {
       return p;
     });
   };
-  const ratingVal = parseFloat(item?.rating || 7.5);
-  const currentEmbedUrl = streaming_servers[activeServer]?.url || streaming_servers[0]?.url || "";
-  const safeEmbedUrl = isTrustedEmbedUrl(currentEmbedUrl) ? currentEmbedUrl : "";
-  const directStreamUrl = direct_stream?.playback_url || null;
-
   // Grounded media type and TV series status
   const effectiveMediaType = media_type || item?.media_type || mediaTypeParam || "movie";
   const isTvSeries = effectiveMediaType === "tv" || (seasons && seasons.length > 0);
   const effectiveSeasons = (seasons && seasons.length > 0) ? seasons : (isTvSeries ? [{ season: 1, episodes: 8, name: "Season 1" }] : []);
+
+  const ratingVal = parseFloat(item?.rating || 7.5);
+  const activeSrvObj = streaming_servers[activeServer] || streaming_servers[0];
+  const realTmdbId = item?.tmdb_id || item?.id || id;
+  const currentEmbedUrl = buildEpisodeEmbedUrl(activeSrvObj, realTmdbId, effectiveMediaType, season, episode);
+  const safeEmbedUrl = isTrustedEmbedUrl(currentEmbedUrl) ? currentEmbedUrl : "";
+  const directStreamUrl = direct_stream?.playback_url || null;
 
   // Grounded Season & Episode mapping with authentic season posters and episode stills
   const activeSeasonObj = (effectiveSeasons && effectiveSeasons.length > 0) ? (effectiveSeasons.find((s) => s.season === season) || effectiveSeasons[0]) : null;
@@ -466,6 +531,13 @@ export default function WatchPage() {
                 ↗ Open Tab
               </a>
             )}
+          </div>
+
+          <div style={{ fontSize: "12px", color: "#94a3b8", marginBottom: "8px", paddingLeft: "4px", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <span>
+              <strong style={{ color: "#38bdf8" }}>Playing Server {activeServer + 1}:</strong>{" "}
+              If an episode buffers or doesn&apos;t start in 3s, tap <strong style={{ color: "#facc15" }}>Server 2 / 3</strong> above (or toggle <strong style={{ color: "#00e676" }}>Ad-Shield</strong> if a mirror needs it).
+            </span>
           </div>
 
           {/* 2B. Multi-Language Audio & Subtitles Control Bar */}
