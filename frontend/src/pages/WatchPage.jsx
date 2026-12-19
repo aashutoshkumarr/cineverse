@@ -41,6 +41,49 @@ function isTrustedEmbedUrl(rawUrl) {
   }
 }
 
+const LANG_ISO = {
+  english: "en",
+  hindi: "hi",
+  indonesian: "id",
+  tamil: "ta",
+  telugu: "te",
+  malayalam: "ml",
+  korean: "ko",
+  japanese: "ja",
+  chinese: "zh",
+  spanish: "es",
+  bengali: "bn",
+  french: "fr",
+  arabic: "ar"
+};
+
+function toIso(name) {
+  if (!name) return "";
+  const clean = String(name).trim().toLowerCase();
+  if (["all", "off", "none", "original"].includes(clean)) return "";
+  return LANG_ISO[clean] || (clean.length === 2 ? clean : "");
+}
+
+function buildInstantServers(tmdbId, mediaType = "movie", season = 1, episode = 1, lang = "", sub = "") {
+  const isTv = mediaType === "tv" || mediaType === "series";
+  const prefix = isTv ? "tv" : "movie";
+  const tvSuffix = isTv ? `/${season}/${episode}` : "";
+  const subIso = toIso(sub || lang);
+  const audioIso = toIso(lang);
+  const dsParam = subIso ? `?ds_lang=${subIso}` : "";
+  const vidlinkParam = subIso ? `?sub=${subIso}` : "";
+  const autoembedParam = audioIso ? `?lang=${audioIso}` : "";
+
+  return [
+    { id: "vidsrc_su", name: "Server 1", url: `https://vidsrc.su/embed/${prefix}/${tmdbId}${tvSuffix}${dsParam}`, sandbox_safe: true },
+    { id: "vidlink", name: "Server 2", url: (isTv ? `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}` : `https://vidlink.pro/movie/${tmdbId}`) + vidlinkParam, sandbox_safe: true },
+    { id: "autoembed", name: "Server 3", url: (isTv ? `https://autoembed.co/tv/tmdb/${tmdbId}-${season}-${episode}` : `https://autoembed.co/movie/tmdb/${tmdbId}`) + autoembedParam, sandbox_safe: true },
+    { id: "vidsrc_pm", name: "Server 4", url: `https://vidsrc.pm/embed/${prefix}/${tmdbId}${tvSuffix}${dsParam}`, sandbox_safe: true },
+    { id: "vidfast", name: "Server 5", url: isTv ? `https://vidfast.pro/tv/${tmdbId}/${season}/${episode}` : `https://vidfast.pro/movie/${tmdbId}`, sandbox_safe: true },
+    { id: "two_embed", name: "Server 6", url: isTv ? `https://www.2embed.cc/embedtv/${tmdbId}?s=${season}&e=${episode}` : `https://www.2embed.cc/embed/${tmdbId}`, sandbox_safe: false }
+  ];
+}
+
 function buildEpisodeEmbedUrl(server, tmdbId, mediaType, season, episode) {
   if (!server || !server.url) return "";
   if (server.is_direct || mediaType === "movie") return server.url;
@@ -282,7 +325,7 @@ export default function WatchPage() {
     }
   };
 
-  if (loading) {
+  if (loading && !isWatchMode) {
     return (
       <div className="container" style={{ textAlign: "center", padding: "110px 20px" }}>
         <div className="infinite-scroll-spinner" style={{ margin: "0 auto 16px" }} />
@@ -296,7 +339,7 @@ export default function WatchPage() {
     );
   }
 
-  if (!detail || !detail.item) {
+  if (!loading && (!detail || !detail.item) && !isWatchMode) {
     return (
       <div className="container" style={{ textAlign: "center", padding: "100px 20px" }}>
         <h2 style={{ color: "#f8fafc", marginBottom: "10px" }}>Server took too long to respond</h2>
@@ -315,11 +358,22 @@ export default function WatchPage() {
     );
   }
 
+  const instantMediaType = mediaTypeParam === "tv" || mediaTypeParam === "series" ? "tv" : "movie";
+  const fallbackItem = {
+    id,
+    title: "Now Streaming",
+    media_type: instantMediaType,
+    rating: 8.0,
+    year: "2024",
+    poster: "",
+    overview: ""
+  };
+
   const {
-    item,
-    streaming_servers = [],
-    direct_stream,
-    trailer,
+    item = fallbackItem,
+    streaming_servers = buildInstantServers(id, instantMediaType, season, episode, selectedLang, selectedSub),
+    direct_stream = null,
+    trailer = null,
     cast = [],
     genres = [],
     available_languages = ["English", "Hindi", "Indonesian"],
@@ -328,7 +382,7 @@ export default function WatchPage() {
     seasons = [],
     media_type,
     episodes_info = [],
-    current_thumbnail,
+    current_thumbnail = null,
     resume_seconds = 0
   } = detail || {};
 
@@ -385,8 +439,8 @@ export default function WatchPage() {
 
   const primaryServerTabs = [
     { label: "Server 1", idx: 0 },
-    { label: "Server 2", idx: 2 < streaming_servers.length ? 2 : 1 },
-    { label: "Multi-Lang Server", idx: 1 < streaming_servers.length ? 1 : 0 },
+    { label: "Server 2", idx: 1 < streaming_servers.length ? 1 : 0 },
+    { label: "Multi-Lang Server", idx: 2 < streaming_servers.length ? 2 : 0 },
     { label: "Server 3", idx: 3 < streaming_servers.length ? 3 : 0 }
   ].filter((t, i, arr) => t.idx < streaming_servers.length && arr.findIndex((x) => x.idx === t.idx) === i);
 
@@ -825,17 +879,30 @@ export default function WatchPage() {
                   onSwitchServer={handleNextServer}
                 />
               ) : (
-                /* Cinema Multi-Server Embed Iframe (Servers 1-9) */
+                /* Cinema Multi-Server Embed Iframe (Instant t=0ms Parallel Load) */
                 <div style={{ position: "relative", width: "100%", height: "100%" }}>
                   {iframeLoading && (
-                    <div className="iframe-fast-loader">
-                      <div className="fast-loader-spinner" />
-                      <div style={{ marginTop: "14px", fontWeight: "700", fontSize: "14px", color: "#f8fafc" }}>
-                        Connecting to Server {activeServer + 1}...
-                      </div>
-                      <div style={{ fontSize: "12px", color: "#38bdf8", marginTop: "4px" }}>
-                        ⚡ Optimizing high-speed 1080p stream
-                      </div>
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: "12px",
+                        left: "12px",
+                        zIndex: 11,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        padding: "6px 12px",
+                        borderRadius: "20px",
+                        background: "rgba(4, 18, 38, 0.85)",
+                        border: "1px solid rgba(56, 189, 248, 0.35)",
+                        color: "#e2e8f0",
+                        fontSize: "12px",
+                        fontWeight: "700",
+                        pointerEvents: "none"
+                      }}
+                    >
+                      <div className="fast-loader-spinner" style={{ width: "14px", height: "14px", borderWidth: "2px" }} />
+                      <span>Loading Server {activeServer + 1}...</span>
                     </div>
                   )}
                   {!iframeLoading && showSlowWarning && (

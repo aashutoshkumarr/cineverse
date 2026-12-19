@@ -106,17 +106,15 @@ def get_streaming_servers(tmdb_id, media_type="movie", season=1, episode=1, dire
             "is_direct": True
         })
 
-    # The top live, embed-friendly full-length movie & series streaming servers
-    # Ordered by iframe compatibility (no X-Frame-Options: SAMEORIGIN), episode coverage & speed
+    # The top live, ultra-fast, embed-friendly streaming servers
+    # Ordered by real startup latency & clean iframe playback (0ms shell mirrors first)
     mirrors = [
+        {"id": "vidsrc_su", "sandbox_safe": True, "url": f"https://vidsrc.su/embed/{m_prefix}/{tmdb_id}{tv_suffix}{ds_param}"},
         {"id": "vidlink", "sandbox_safe": True, "url": (f"https://vidlink.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidlink.pro/tv/{tmdb_id}/{season}/{episode}") + vidlink_param},
         {"id": "autoembed", "sandbox_safe": True, "url": (f"https://autoembed.co/movie/tmdb/{tmdb_id}" if m_type == "movie" else f"https://autoembed.co/tv/tmdb/{tmdb_id}-{season}-{episode}") + autoembed_param},
-        {"id": "vidsrc_su", "sandbox_safe": True, "url": f"https://vidsrc.su/embed/{m_prefix}/{tmdb_id}{tv_suffix}{ds_param}"},
         {"id": "vidsrc_pm", "sandbox_safe": True, "url": f"https://vidsrc.pm/embed/{m_prefix}/{tmdb_id}{tv_suffix}{ds_param}"},
         {"id": "vidfast", "sandbox_safe": True, "url": f"https://vidfast.pro/movie/{tmdb_id}" if m_type == "movie" else f"https://vidfast.pro/tv/{tmdb_id}/{season}/{episode}"},
-        {"id": "vidjoy", "sandbox_safe": True, "url": f"https://vidjoy.pro/embed/movie/{tmdb_id}" if m_type == "movie" else f"https://vidjoy.pro/embed/tv/{tmdb_id}/{season}/{episode}"},
-        {"id": "two_embed", "sandbox_safe": False, "url": f"https://www.2embed.cc/embed/{tmdb_id}" if m_type == "movie" else f"https://www.2embed.cc/embedtv/{tmdb_id}?s={season}&e={episode}"},
-        {"id": "vidzee", "sandbox_safe": True, "url": f"https://player.vidzee.wtf/embed/movie/{tmdb_id}" if m_type == "movie" else f"https://player.vidzee.wtf/embed/tv/{tmdb_id}/{season}/{episode}"}
+        {"id": "two_embed", "sandbox_safe": False, "url": f"https://www.2embed.cc/embed/{tmdb_id}" if m_type == "movie" else f"https://www.2embed.cc/embedtv/{tmdb_id}?s={season}&e={episode}"}
     ]
 
     for m in mirrors:
