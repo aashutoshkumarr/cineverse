@@ -4,7 +4,7 @@ import { fetchMovieDetail, addToWatchlist, addToHistory, updatePlaybackProgress,
 import MovieCard from "../components/MovieCard";
 import TrailerPlayer from "../components/TrailerPlayer";
 import VideoPlayer from "../components/VideoPlayer";
-import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe, Subtitles, Download, Shield, SlidersHorizontal, ChevronDown, ExternalLink, Moon, Sun, Sparkles } from "lucide-react";
+import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe, Subtitles, Download, Shield, SlidersHorizontal, ChevronDown, ExternalLink, Moon, Sun, Sparkles, Share2 } from "lucide-react";
 
 const ALLOWED_EMBED_HOSTS = new Set([
   "player.vidzee.wtf",
@@ -146,8 +146,10 @@ export default function WatchPage() {
   const langParam = searchParams.get("lang") || "";
   const subParam = searchParams.get("sub") || "";
 
-  const [season, setSeason] = useState(1);
-  const [episode, setEpisode] = useState(1);
+  const initialSeason = Math.max(1, parseInt(searchParams.get("s") || "1", 10) || 1);
+  const initialEpisode = Math.max(1, parseInt(searchParams.get("e") || "1", 10) || 1);
+  const [season, setSeason] = useState(initialSeason);
+  const [episode, setEpisode] = useState(initialEpisode);
   const [selectedLang, setSelectedLang] = useState(langParam);
   const [selectedSub, setSelectedSub] = useState(subParam || langParam || "English");
   const [selectedQuality, setSelectedQuality] = useState(() => {
@@ -183,7 +185,9 @@ export default function WatchPage() {
   const [showPlayerOptions, setShowPlayerOptions] = useState(false);
   const [iframeLoading, setIframeLoading] = useState(true);
   const [showSlowWarning, setShowSlowWarning] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
   const lastActiveSubRef = useRef(subParam || langParam || "English");
+  const toastTimerRef = useRef(null);
   const [playerMode, setPlayerMode] = useState("servers"); // Default to 10 Servers
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -199,6 +203,27 @@ export default function WatchPage() {
 
   const loadedIdRef = useRef(null);
   const slowTimerRef = useRef(null);
+  const shortcutHandlerRef = useRef(null);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (shortcutHandlerRef.current) shortcutHandlerRef.current(e);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(""), 2400);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setIframeLoading(true);
@@ -220,6 +245,7 @@ export default function WatchPage() {
     setActiveServer(idx);
     setIsPlaying(true);
     setIframeLoading(true);
+    showToast(`Switched to Server ${idx + 1}`);
     try {
       localStorage.setItem("cineverse_preferred_server_v3", idx.toString());
     } catch (_) {}
@@ -258,6 +284,8 @@ export default function WatchPage() {
     const isNewTitle = String(loadedIdRef.current) !== String(id);
     if (isNewTitle) {
       setLoading(true);
+      setSeason(Math.max(1, parseInt(searchParams.get("s") || "1", 10) || 1));
+      setEpisode(Math.max(1, parseInt(searchParams.get("e") || "1", 10) || 1));
     }
     setSlowWakeNotice(false);
     const wakeTimer = setTimeout(() => setSlowWakeNotice(true), 4000);
@@ -429,6 +457,7 @@ export default function WatchPage() {
     }
     setSelectedSub(subName);
     setIframeLoading(true);
+    showToast(subName === "Off" ? "Captions turned OFF" : `Captions set to ${subName}`);
     setSearchParams((prev) => {
       const p = new URLSearchParams(prev);
       p.set("sub", subName);
@@ -441,6 +470,28 @@ export default function WatchPage() {
       handleSubtitleChange(lastActiveSubRef.current || "English");
     } else {
       handleSubtitleChange("Off");
+    }
+  };
+
+  const handleShareDirectLink = async () => {
+    try {
+      const origin = window.location.origin;
+      const params = new URLSearchParams();
+      params.set("type", effectiveMediaType);
+      params.set("watch", "1");
+      if (isTvSeries) {
+        params.set("s", String(season));
+        params.set("e", String(episode));
+      }
+      if (activeLanguage && activeLanguage !== "English") params.set("lang", activeLanguage);
+      if (selectedSub) params.set("sub", selectedSub);
+      const shareUrl = `${origin}/watch/${id}?${params.toString()}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      }
+      showToast("Direct watch link copied!");
+    } catch (_) {
+      showToast("Copy URL from browser address bar");
     }
   };
   // Grounded media type and TV series status
@@ -471,6 +522,29 @@ export default function WatchPage() {
       const total = streaming_servers.length || 10;
       const nextIdx = (activeServer + 1) % total;
       handleServerSelect(nextIdx);
+    }
+  };
+
+  // Cinema Keyboard Shortcuts when Watch Mode is open (S=Switch Server, C=Captions, L=Lights Off, N=Next Ep)
+  shortcutHandlerRef.current = (e) => {
+    if (!isWatchMode) return;
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
+    const key = String(e.key || "").toLowerCase();
+    if (key === "l") {
+      setLightsOff((prev) => {
+        const next = !prev;
+        showToast(next ? "Cinema Lights Off" : "Cinema Lights On");
+        return next;
+      });
+    } else if (key === "c") {
+      handleToggleCaptions();
+    } else if (key === "s") {
+      handleNextServer();
+    } else if (key === "n" && isTvSeries && episode < totalEpisodesInSeason) {
+      setEpisode((ep) => ep + 1);
+      setIsPlaying(true);
+      showToast(`Playing Episode ${episode + 1}`);
     }
   };
 
@@ -529,27 +603,50 @@ export default function WatchPage() {
               )}
             </div>
 
-            <button
-              onClick={handleBackToDetails}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                background: "rgba(255, 255, 255, 0.08)",
-                border: "1px solid rgba(255, 255, 255, 0.18)",
-                color: "#e2e8f0",
-                fontSize: "13px",
-                fontWeight: "700",
-                padding: "6px 14px",
-                borderRadius: "6px",
-                cursor: "pointer",
-                transition: "all 0.2s"
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255, 255, 255, 0.15)"}
-              onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255, 255, 255, 0.08)"}
-            >
-              <ArrowLeft size={16} /> Back to Details
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={handleShareDirectLink}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  background: "rgba(56, 189, 248, 0.14)",
+                  border: "1px solid rgba(56, 189, 248, 0.35)",
+                  color: "#38bdf8",
+                  fontSize: "13px",
+                  fontWeight: "700",
+                  padding: "6px 12px",
+                  borderRadius: "6px",
+                  cursor: "pointer"
+                }}
+                title="Copy direct watch link to share"
+              >
+                <Share2 size={14} /> Share Link
+              </button>
+
+              <button
+                onClick={handleBackToDetails}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  background: "rgba(255, 255, 255, 0.08)",
+                  border: "1px solid rgba(255, 255, 255, 0.18)",
+                  color: "#e2e8f0",
+                  fontSize: "13px",
+                  fontWeight: "700",
+                  padding: "6px 14px",
+                  borderRadius: "6px",
+                  cursor: "pointer",
+                  transition: "all 0.2s"
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255, 255, 255, 0.15)"}
+                onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255, 255, 255, 0.08)"}
+              >
+                <ArrowLeft size={16} /> Back to Details
+              </button>
+            </div>
           </div>
 
           {/* 2. Clean NetMirror Server Bar + Compact Preferences Toggle */}
@@ -1288,7 +1385,13 @@ export default function WatchPage() {
 
               <button
                 type="button"
-                onClick={() => setLightsOff((prev) => !prev)}
+                onClick={() => {
+                  setLightsOff((prev) => {
+                    const next = !prev;
+                    showToast(next ? "Cinema Lights Off" : "Cinema Lights On");
+                    return next;
+                  });
+                }}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
@@ -1302,7 +1405,7 @@ export default function WatchPage() {
                   color: lightsOff ? "#0f172a" : "#e2e8f0",
                   border: lightsOff ? "1px solid #fbbf24" : "1px solid rgba(255,255,255,0.12)"
                 }}
-                title="Dim page background for cinema focus"
+                title="Dim page background for cinema focus (Shortcut: L)"
               >
                 {lightsOff ? <Sun size={13} /> : <Moon size={13} />}
                 <span>{lightsOff ? "Lights On" : "Lights Off"}</span>
@@ -1311,7 +1414,11 @@ export default function WatchPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setStrictSandbox((prev) => !prev);
+                  setStrictSandbox((prev) => {
+                    const next = !prev;
+                    showToast(next ? "Ad-Shield enabled" : "Ad-Shield turned off for mirror compatibility");
+                    return next;
+                  });
                   setIframeLoading(true);
                 }}
                 style={{
@@ -1334,6 +1441,37 @@ export default function WatchPage() {
               </button>
             </div>
           </div>
+
+          {/* Keyboard shortcut hint strip */}
+          <div style={{ fontSize: "11px", color: "#64748b", marginTop: "-10px", marginBottom: "14px", display: "flex", gap: "14px", flexWrap: "wrap" }}>
+            <span>Shortcuts: <strong style={{ color: "#94a3b8" }}>L</strong> Lights</span>
+            <span><strong style={{ color: "#94a3b8" }}>C</strong> Captions</span>
+            <span><strong style={{ color: "#94a3b8" }}>S</strong> Switch Server</span>
+            {isTvSeries && <span><strong style={{ color: "#94a3b8" }}>N</strong> Next Episode</span>}
+          </div>
+
+          {toastMessage && (
+            <div
+              role="status"
+              style={{
+                position: "fixed",
+                bottom: "24px",
+                left: "50%",
+                transform: "translateX(-50%)",
+                zIndex: 60,
+                background: "rgba(6, 18, 38, 0.96)",
+                color: "#f8fafc",
+                border: "1px solid rgba(56, 189, 248, 0.45)",
+                borderRadius: "999px",
+                padding: "9px 18px",
+                fontSize: "13px",
+                fontWeight: "700",
+                boxShadow: "0 10px 30px rgba(0,0,0,0.65)"
+              }}
+            >
+              {toastMessage}
+            </div>
+          )}
         </div>
       ) : (
         /* =========================================================================
