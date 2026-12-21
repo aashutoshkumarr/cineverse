@@ -4,7 +4,7 @@ import { fetchMovieDetail, addToWatchlist, addToHistory, updatePlaybackProgress,
 import MovieCard from "../components/MovieCard";
 import TrailerPlayer from "../components/TrailerPlayer";
 import VideoPlayer from "../components/VideoPlayer";
-import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe, Subtitles, Download, Shield, SlidersHorizontal, ChevronDown, ExternalLink } from "lucide-react";
+import { Play, Bookmark, Star, Tv, ArrowLeft, ChevronLeft, ChevronRight, Check, Zap, Globe, Subtitles, Download, Shield, SlidersHorizontal, ChevronDown, ExternalLink, Moon, Sun, Sparkles } from "lucide-react";
 
 const ALLOWED_EMBED_HOSTS = new Set([
   "player.vidzee.wtf",
@@ -68,61 +68,75 @@ function toIso(name) {
   return LANG_ISO[clean] || (clean.length === 2 ? clean : "");
 }
 
-function buildInstantServers(tmdbId, mediaType = "movie", season = 1, episode = 1, lang = "", sub = "") {
+function buildProviderEmbedUrl(serverId, tmdbId, mediaType = "movie", season = 1, episode = 1, lang = "", sub = "", fallbackUrl = "") {
   const isTv = mediaType === "tv" || mediaType === "series";
   const prefix = isTv ? "tv" : "movie";
   const tvSuffix = isTv ? `/${season}/${episode}` : "";
-  const subIso = toIso(sub || lang);
+  const isSubOff = String(sub || "").trim().toLowerCase() === "off";
+  const subIso = isSubOff ? "" : toIso(sub || lang);
   const audioIso = toIso(lang);
-  const dsParam = subIso ? `?ds_lang=${subIso}` : "";
-  const vidlinkParam = subIso ? `?sub=${subIso}` : "";
-  const autoembedParam = audioIso ? `?lang=${audioIso}` : "";
 
+  if (serverId === "vidlink") {
+    const params = new URLSearchParams({
+      primaryColor: "38bdf8",
+      secondaryColor: "1e293b",
+      autoplay: "true"
+    });
+    if (subIso) params.set("sub", subIso);
+    return `https://vidlink.pro/${prefix}/${tmdbId}${tvSuffix}?${params.toString()}`;
+  }
+  if (serverId === "vidsrc_pm") {
+    const params = new URLSearchParams({
+      autoplay: "1",
+      theme: "38bdf8"
+    });
+    if (subIso) params.set("ds_lang", subIso);
+    return `https://vidprime.top/${prefix}/${tmdbId}${tvSuffix}?${params.toString()}`;
+  }
+  if (serverId === "vidrock") {
+    return `https://vidrock.net/${prefix}/${tmdbId}${tvSuffix}`;
+  }
+  if (serverId === "vidsrc_su") {
+    const dsParam = subIso ? `?ds_lang=${subIso}` : "";
+    return `https://vidsrc.su/embed/${prefix}/${tmdbId}${tvSuffix}${dsParam}`;
+  }
+  if (serverId === "autoembed") {
+    const langQuery = audioIso ? `?lang=${audioIso}` : "";
+    return isTv
+      ? `https://autoembed.me/tv/tmdb/${tmdbId}-${season}-${episode}${langQuery}`
+      : `https://autoembed.me/movie/tmdb/${tmdbId}${langQuery}`;
+  }
+  if (serverId === "vidfast") {
+    return `https://vidfast.vc/${prefix}/${tmdbId}${tvSuffix}`;
+  }
+  if (serverId === "vidjoy") {
+    return `https://vidjoy.pro/embed/${prefix}/${tmdbId}${tvSuffix}`;
+  }
+  if (serverId === "two_embed") {
+    return isTv
+      ? `https://www.2embed.cc/embedtv/${tmdbId}?s=${season}&e=${episode}`
+      : `https://www.2embed.cc/embed/${tmdbId}`;
+  }
+  if (serverId === "vidzee") {
+    return `https://player.vidzee.wtf/embed/${prefix}/${tmdbId}${tvSuffix}`;
+  }
+  return fallbackUrl;
+}
+
+function buildInstantServers(tmdbId, mediaType = "movie", season = 1, episode = 1, lang = "", sub = "") {
   return [
-    { id: "vidlink", name: "Server 1", url: (isTv ? `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}` : `https://vidlink.pro/movie/${tmdbId}`) + vidlinkParam, sandbox_safe: true },
-    { id: "vidsrc_pm", name: "Server 2", url: (isTv ? `https://vidprime.top/tv/${tmdbId}/${season}/${episode}` : `https://vidprime.top/movie/${tmdbId}`) + dsParam, sandbox_safe: true },
-    { id: "vidrock", name: "Server 3", url: isTv ? `https://vidrock.net/tv/${tmdbId}/${season}/${episode}` : `https://vidrock.net/movie/${tmdbId}`, sandbox_safe: true },
-    { id: "vidsrc_su", name: "Server 4", url: `https://vidsrc.su/embed/${prefix}/${tmdbId}${tvSuffix}${dsParam}`, sandbox_safe: true },
-    { id: "two_embed", name: "Server 5", url: isTv ? `https://www.2embed.cc/embedtv/${tmdbId}?s=${season}&e=${episode}` : `https://www.2embed.cc/embed/${tmdbId}`, sandbox_safe: false }
+    { id: "vidlink", name: "Server 1", url: buildProviderEmbedUrl("vidlink", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
+    { id: "vidsrc_pm", name: "Server 2", url: buildProviderEmbedUrl("vidsrc_pm", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
+    { id: "vidrock", name: "Server 3", url: buildProviderEmbedUrl("vidrock", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
+    { id: "vidsrc_su", name: "Server 4", url: buildProviderEmbedUrl("vidsrc_su", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
+    { id: "two_embed", name: "Server 5", url: buildProviderEmbedUrl("two_embed", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: false }
   ];
 }
 
-function buildEpisodeEmbedUrl(server, tmdbId, mediaType, season, episode) {
+function buildEpisodeEmbedUrl(server, tmdbId, mediaType, season, episode, lang = "", sub = "") {
   if (!server || !server.url) return "";
-  if (server.is_direct || mediaType === "movie") return server.url;
-  const sId = server.id;
-  if (sId === "vidlink") {
-    const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
-    return `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}${q}`;
-  }
-  if (sId === "vidrock") {
-    return `https://vidrock.net/tv/${tmdbId}/${season}/${episode}`;
-  }
-  if (sId === "autoembed") {
-    const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
-    return `https://autoembed.me/tv/tmdb/${tmdbId}-${season}-${episode}${q}`;
-  }
-  if (sId === "vidsrc_su") {
-    const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
-    return `https://vidsrc.su/embed/tv/${tmdbId}/${season}/${episode}${q}`;
-  }
-  if (sId === "vidsrc_pm") {
-    const q = server.url.includes("?") ? `?${server.url.split("?")[1]}` : "";
-    return `https://vidprime.top/tv/${tmdbId}/${season}/${episode}${q}`;
-  }
-  if (sId === "vidfast") {
-    return `https://vidfast.vc/tv/${tmdbId}/${season}/${episode}`;
-  }
-  if (sId === "vidjoy") {
-    return `https://vidjoy.pro/embed/tv/${tmdbId}/${season}/${episode}`;
-  }
-  if (sId === "two_embed") {
-    return `https://www.2embed.cc/embedtv/${tmdbId}?s=${season}&e=${episode}`;
-  }
-  if (sId === "vidzee") {
-    return `https://player.vidzee.wtf/embed/tv/${tmdbId}/${season}/${episode}`;
-  }
-  return server.url;
+  if (server.is_direct) return server.url;
+  return buildProviderEmbedUrl(server.id, tmdbId, mediaType, season, episode, lang, sub, server.url);
 }
 
 export default function WatchPage() {
@@ -164,10 +178,12 @@ export default function WatchPage() {
 
   const [activeServer, setActiveServer] = useState(getInitialServer);
   const [strictSandbox, setStrictSandbox] = useState(false);
+  const [lightsOff, setLightsOff] = useState(false);
   const [showMoreServers, setShowMoreServers] = useState(false);
   const [showPlayerOptions, setShowPlayerOptions] = useState(false);
   const [iframeLoading, setIframeLoading] = useState(true);
   const [showSlowWarning, setShowSlowWarning] = useState(false);
+  const lastActiveSubRef = useRef(subParam || langParam || "English");
   const [playerMode, setPlayerMode] = useState("servers"); // Default to 10 Servers
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -408,6 +424,9 @@ export default function WatchPage() {
   };
 
   const handleSubtitleChange = (subName) => {
+    if (subName && subName !== "Off") {
+      lastActiveSubRef.current = subName;
+    }
     setSelectedSub(subName);
     setIframeLoading(true);
     setSearchParams((prev) => {
@@ -415,6 +434,14 @@ export default function WatchPage() {
       p.set("sub", subName);
       return p;
     });
+  };
+
+  const handleToggleCaptions = () => {
+    if (selectedSub === "Off") {
+      handleSubtitleChange(lastActiveSubRef.current || "English");
+    } else {
+      handleSubtitleChange("Off");
+    }
   };
   // Grounded media type and TV series status
   const effectiveMediaType = media_type || item?.media_type || mediaTypeParam || "movie";
@@ -424,9 +451,10 @@ export default function WatchPage() {
   const ratingVal = parseFloat(item?.rating || 7.5);
   const activeSrvObj = streaming_servers[activeServer] || streaming_servers[0];
   const realTmdbId = item?.tmdb_id || item?.id || id;
-  const currentEmbedUrl = buildEpisodeEmbedUrl(activeSrvObj, realTmdbId, effectiveMediaType, season, episode);
+  const currentEmbedUrl = buildEpisodeEmbedUrl(activeSrvObj, realTmdbId, effectiveMediaType, season, episode, activeLanguage, selectedSub);
   const safeEmbedUrl = isTrustedEmbedUrl(currentEmbedUrl) ? currentEmbedUrl : "";
   const directStreamUrl = direct_stream?.playback_url || null;
+  const hdServerIdx = streaming_servers.findIndex((s) => s.id === "vidrock");
 
   // Grounded Season & Episode mapping with authentic season posters and episode stills
   const activeSeasonObj = (effectiveSeasons && effectiveSeasons.length > 0) ? (effectiveSeasons.find((s) => s.season === season) || effectiveSeasons[0]) : null;
@@ -464,7 +492,20 @@ export default function WatchPage() {
         /* =========================================================================
            DEDICATED CINEMA PLAYER SCREEN (Clean NetMirror Layout)
            ========================================================================= */
-        <div>
+        <div style={{ position: "relative" }}>
+          {lightsOff && (
+            <div
+              onClick={() => setLightsOff(false)}
+              title="Click anywhere to turn lights back on"
+              style={{
+                position: "fixed",
+                inset: 0,
+                background: "rgba(2, 6, 16, 0.92)",
+                zIndex: 35,
+                cursor: "pointer"
+              }}
+            />
+          )}
           {/* 1. Breadcrumbs & Back to Details Action */}
           <div style={{
             display: "flex",
@@ -819,7 +860,7 @@ export default function WatchPage() {
 
 
           {/* 3. Side-by-Side Video & Episode Layout (NetMirror Screenshot Exact Match) */}
-          <div className="cinema-player-layout">
+          <div className="cinema-player-layout" style={{ position: "relative", zIndex: lightsOff ? 40 : "auto" }}>
             {/* Left Main Video Area with Authentic Season & Episode Thumbnails */}
             <div className="cinema-video-box">
               {!isPlaying ? (
@@ -1076,6 +1117,222 @@ export default function WatchPage() {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* 4. Bottom Player Control Dock (Captions On/Off, Audio, Quality, Lights Off, Next Episode) */}
+          <div
+            style={{
+              position: "relative",
+              zIndex: lightsOff ? 40 : "auto",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "10px",
+              flexWrap: "wrap",
+              padding: "10px 14px",
+              borderRadius: "10px",
+              background: "rgba(10, 20, 38, 0.94)",
+              border: "1px solid rgba(56, 189, 248, 0.22)",
+              marginBottom: "18px"
+            }}
+          >
+            {/* Left Group: Captions On/Off + Subtitle & Audio Language */}
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={handleToggleCaptions}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "6px 11px",
+                  borderRadius: "7px",
+                  fontSize: "12px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                  background: selectedSub !== "Off" ? "rgba(56, 189, 248, 0.2)" : "rgba(255,255,255,0.06)",
+                  color: selectedSub !== "Off" ? "#38bdf8" : "#94a3b8",
+                  border: selectedSub !== "Off" ? "1px solid rgba(56, 189, 248, 0.45)" : "1px solid rgba(255,255,255,0.12)"
+                }}
+                title="Toggle Captions On / Off"
+              >
+                <Subtitles size={14} />
+                <span>CC: {selectedSub !== "Off" ? "ON" : "OFF"}</span>
+              </button>
+
+              <select
+                aria-label="Caption language"
+                value={selectedSub}
+                onChange={(e) => handleSubtitleChange(e.target.value)}
+                style={{
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                  border: "1px solid rgba(255,255,255,0.18)",
+                  borderRadius: "7px",
+                  padding: "6px 10px",
+                  fontSize: "12px",
+                  fontWeight: "600",
+                  cursor: "pointer"
+                }}
+              >
+                <option value="Off">Captions: Off</option>
+                {available_subtitles.map((subName) => (
+                  <option key={subName} value={subName}>
+                    CC: {subName}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Audio language"
+                value={activeLanguage}
+                onChange={(e) => handleLanguageChange(e.target.value)}
+                style={{
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                  border: "1px solid rgba(255,255,255,0.18)",
+                  borderRadius: "7px",
+                  padding: "6px 10px",
+                  fontSize: "12px",
+                  fontWeight: "600",
+                  cursor: "pointer"
+                }}
+              >
+                {available_languages.map((langName) => (
+                  <option key={langName} value={langName}>
+                    Audio: {langName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Right Group: Quality (Direct HLS 144p-4K or HD Boost), Next Ep, Theater Mode, Ad-Shield */}
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              {(streaming_servers[activeServer]?.is_direct && directStreamUrl) ? (
+                <select
+                  aria-label="Video quality"
+                  value={selectedQuality}
+                  onChange={(e) => handleQualityPrefChange(e.target.value)}
+                  style={{
+                    background: "#0f172a",
+                    color: "#facc15",
+                    border: "1px solid rgba(250, 204, 21, 0.4)",
+                    borderRadius: "7px",
+                    padding: "6px 10px",
+                    fontSize: "12px",
+                    fontWeight: "700",
+                    cursor: "pointer"
+                  }}
+                >
+                  {QUALITY_OPTIONS.map((qOpt) => (
+                    <option key={qOpt.value} value={qOpt.value}>
+                      Quality: {qOpt.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <>
+                  {hdServerIdx >= 0 && activeServer !== hdServerIdx && (
+                    <button
+                      type="button"
+                      onClick={() => handleServerSelect(hdServerIdx)}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "5px",
+                        padding: "6px 11px",
+                        borderRadius: "7px",
+                        fontSize: "12px",
+                        fontWeight: "800",
+                        cursor: "pointer",
+                        background: "rgba(250, 204, 21, 0.16)",
+                        color: "#facc15",
+                        border: "1px solid rgba(250, 204, 21, 0.4)"
+                      }}
+                      title="Switch to VidRock 1080p HD Quality Server"
+                    >
+                      <Sparkles size={13} /> HD Quality Server
+                    </button>
+                  )}
+                  <span style={{ fontSize: "11.5px", color: "#94a3b8", fontWeight: "600" }} title="Use the gear icon inside the player to pick 360p/720p/1080p">
+                    Resolution: <strong style={{ color: "#cbd5e1" }}>⚙️ inside player</strong>
+                  </span>
+                </>
+              )}
+
+              {isTvSeries && episode < totalEpisodesInSeason && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEpisode((ep) => ep + 1);
+                    setIsPlaying(true);
+                  }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
+                    padding: "6px 11px",
+                    borderRadius: "7px",
+                    fontSize: "12px",
+                    fontWeight: "800",
+                    cursor: "pointer",
+                    background: "#0284c7",
+                    color: "#ffffff",
+                    border: "1px solid #38bdf8"
+                  }}
+                >
+                  <span>Next Ep ({episode + 1})</span>
+                  <ChevronRight size={14} />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setLightsOff((prev) => !prev)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  padding: "6px 11px",
+                  borderRadius: "7px",
+                  fontSize: "12px",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                  background: lightsOff ? "#f59e0b" : "rgba(255,255,255,0.06)",
+                  color: lightsOff ? "#0f172a" : "#e2e8f0",
+                  border: lightsOff ? "1px solid #fbbf24" : "1px solid rgba(255,255,255,0.12)"
+                }}
+                title="Dim page background for cinema focus"
+              >
+                {lightsOff ? <Sun size={13} /> : <Moon size={13} />}
+                <span>{lightsOff ? "Lights On" : "Lights Off"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStrictSandbox((prev) => !prev);
+                  setIframeLoading(true);
+                }}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  padding: "6px 10px",
+                  borderRadius: "7px",
+                  fontSize: "12px",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                  background: strictSandbox ? "rgba(0, 230, 118, 0.14)" : "rgba(255,255,255,0.06)",
+                  color: strictSandbox ? "#00e676" : "#94a3b8",
+                  border: strictSandbox ? "1px solid rgba(0, 230, 118, 0.45)" : "1px solid rgba(255,255,255,0.12)"
+                }}
+                title="Block third-party ad pop-ups (turn OFF if a mirror asks to disable sandbox)"
+              >
+                <Shield size={13} />
+                <span>Ad-Shield: {strictSandbox ? "ON" : "OFF"}</span>
+              </button>
+            </div>
           </div>
         </div>
       ) : (
