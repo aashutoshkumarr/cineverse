@@ -9,7 +9,9 @@ Tests:
 5. Database Watchlist and History persistence (User & Episode isolation)
 """
 
+import os
 import unittest
+from fastapi.testclient import TestClient
 from backend import main as app_module
 from backend import database as db
 from backend import recommender as rec
@@ -99,6 +101,95 @@ class TestCineverseBackend(unittest.TestCase):
         
         # Cleanup
         db.clear_history(user_id=test_user)
+
+    def test_streams_admin_ssrf_and_playback_progress_api(self):
+        client = TestClient(app_module.app)
+        prev_key = os.environ.get("ADMIN_API_KEY")
+        os.environ["ADMIN_API_KEY"] = "test_secret_admin_key"
+        try:
+            # 1. Unauthorized POST rejected
+            unauth = client.post("/api/streams", json={
+                "tmdb_id": 888888,
+                "title": "Test HLS Movie",
+                "playback_type": "hls",
+                "playback_url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+            })
+            self.assertEqual(unauth.status_code, 403)
+
+            # 2. HTTP (non-HTTPS) rejected
+            insecure = client.post(
+                "/api/streams",
+                headers={"X-Admin-Key": "test_secret_admin_key"},
+                json={
+                    "tmdb_id": 888888,
+                    "title": "Test Insecure",
+                    "playback_type": "hls",
+                    "playback_url": "http://cdn.example.com/video.m3u8"
+                }
+            )
+            self.assertEqual(insecure.status_code, 400)
+
+            # 3. Private IP / SSRF rejected
+            ssrf = client.post(
+                "/api/streams",
+                headers={"X-Admin-Key": "test_secret_admin_key"},
+                json={
+                    "tmdb_id": 888888,
+                    "title": "Test SSRF",
+                    "playback_type": "hls",
+                    "playback_url": "https://127.0.0.1/secret.m3u8"
+                }
+            )
+            self.assertEqual(ssrf.status_code, 400)
+
+            # 4. Authorized HTTPS stream CRUD
+            ok = client.post(
+                "/api/streams",
+                headers={"X-Admin-Key": "test_secret_admin_key"},
+                json={
+                    "tmdb_id": 888888,
+                    "title": "Authorized Test HLS",
+                    "playback_type": "hls",
+                    "playback_url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+                    "source_provider": "Mux Test CDN",
+                    "license_type": "open_demo_cc",
+                    "license_expires_at": "2030-01-01"
+                }
+            )
+            self.assertEqual(ok.status_code, 200)
+            fetched = client.get("/api/streams/888888")
+            self.assertEqual(fetched.status_code, 200)
+            self.assertEqual(fetched.json()["source_provider"], "Mux Test CDN")
+
+            # 5. Unified playback progress endpoints
+            prog = client.post(
+                "/api/playback/progress",
+                headers={"X-User-Id": "test_api_user"},
+                json={
+                    "tmdb_id": 888888,
+                    "progress_seconds": 125.5,
+                    "duration_seconds": 600.0,
+                    "season": 2,
+                    "episode": 4
+                }
+            )
+            self.assertEqual(prog.status_code, 200)
+            resumed = client.get("/api/playback/progress/888888?season=2&episode=4", headers={"X-User-Id": "test_api_user"})
+            self.assertEqual(resumed.status_code, 200)
+            self.assertTrue(resumed.json()["found"])
+            self.assertEqual(resumed.json()["progress_seconds"], 125.5)
+
+            # 6. Delete stream & cleanup
+            deleted = client.delete("/api/streams/888888", headers={"X-Admin-Key": "test_secret_admin_key"})
+            self.assertEqual(deleted.status_code, 200)
+            missing = client.get("/api/streams/888888")
+            self.assertEqual(missing.status_code, 404)
+            db.clear_history(user_id="test_api_user")
+        finally:
+            if prev_key is None:
+                os.environ.pop("ADMIN_API_KEY", None)
+            else:
+                os.environ["ADMIN_API_KEY"] = prev_key
 
 if __name__ == "__main__":
     unittest.main()

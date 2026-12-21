@@ -2,6 +2,11 @@ import os
 import sys
 import json
 import re
+import time
+import socket
+import ipaddress
+import threading
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 from fastapi import FastAPI, Query, HTTPException, Body, Header, Request
@@ -95,12 +100,69 @@ class ProgressUpdate(BaseModel):
     season: Optional[int] = 1
     episode: Optional[int] = 1
 
+class PlaybackProgressInput(BaseModel):
+    tmdb_id: int
+    progress_seconds: float
+    duration_seconds: float
+    season: Optional[int] = 1
+    episode: Optional[int] = 1
+
 class CustomStreamInput(BaseModel):
     tmdb_id: int
     title: str
     playback_type: str = "hls"
     playback_url: str
     subtitles: Optional[str] = None
+    source_provider: Optional[str] = "Custom CDN"
+    license_type: Optional[str] = "owned_or_authorized"
+    license_expires_at: Optional[str] = None
+    is_available: Optional[int] = 1
+
+_rate_lock = threading.Lock()
+_rate_buckets = defaultdict(list)
+
+def enforce_rate_limit(bucket: str, client_ip: str, max_requests: int = 30, window_seconds: int = 60):
+    now = time.time()
+    key = f"{bucket}:{client_ip or 'unknown'}"
+    with _rate_lock:
+        timestamps = [ts for ts in _rate_buckets[key] if now - ts < window_seconds]
+        if len(timestamps) >= max_requests:
+            _rate_buckets[key] = timestamps
+            raise HTTPException(status_code=429, detail="Rate limit exceeded. Please retry shortly.")
+        timestamps.append(now)
+        _rate_buckets[key] = timestamps
+
+def _require_admin_key(x_admin_key: Optional[str]):
+    admin_secret = os.getenv("ADMIN_API_KEY")
+    if not admin_secret:
+        raise HTTPException(status_code=503, detail="Forbidden: ADMIN_API_KEY is not configured")
+    if not x_admin_key or x_admin_key != admin_secret:
+        raise HTTPException(status_code=403, detail="Forbidden: Invalid or missing X-Admin-Key")
+
+def validate_stream_url(raw_url: str):
+    """Validates HTTPS scheme, hostname, and blocks private/loopback/link-local SSRF targets."""
+    parsed = urlparse((raw_url or "").strip())
+    if parsed.scheme != "https":
+        raise HTTPException(status_code=400, detail="Only secure HTTPS playback URLs are permitted.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host == "localhost" or host.endswith((".local", ".internal", ".localhost")):
+        raise HTTPException(status_code=400, detail="Invalid or restricted stream host.")
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
+            raise HTTPException(status_code=400, detail="Private or internal IP addresses are blocked (SSRF protection).")
+        return
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, None)
+        for info in infos:
+            addr = info[4][0]
+            ip_obj = ipaddress.ip_address(addr)
+            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
+                raise HTTPException(status_code=400, detail="Stream host resolves to a restricted internal IP (SSRF protection).")
+    except socket.gaierror:
+        pass
 
 @app.get("/")
 def root():
@@ -724,33 +786,44 @@ def get_recommendations(movie_id: int, title: Optional[str] = None):
         "results": recs
     }
 
-# Direct Streaming Catalog Endpoints (Protected by Admin API Key & URL validation)
+# Direct Streaming Catalog Endpoints (Protected by Admin API Key, HTTPS & SSRF validation)
+@app.get("/api/streams")
+def list_registered_streams(include_unavailable: bool = False):
+    rows = db.list_video_streams(include_unavailable=include_unavailable)
+    return {"count": len(rows), "streams": rows}
+
 @app.post("/api/streams")
 def add_custom_stream(
     inp: CustomStreamInput,
+    request: Request,
     x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")
 ):
-    # 1. Admin Authentication Check (always fail closed if secret is unset)
-    admin_secret = os.getenv("ADMIN_API_KEY")
-    if not admin_secret:
-        raise HTTPException(status_code=503, detail="Forbidden: ADMIN_API_KEY is not configured")
-    if not x_admin_key or x_admin_key != admin_secret:
-        raise HTTPException(status_code=403, detail="Forbidden: Invalid or missing X-Admin-Key")
-    
-    # 2. URL Scheme Validation (Only allow secure http, https, hls streams)
-    parsed = urlparse(inp.playback_url)
-    if parsed.scheme not in ["http", "https"]:
-        raise HTTPException(status_code=400, detail="Invalid playback_url scheme. Only HTTP/HTTPS protocols allowed.")
-    if not parsed.netloc:
-        raise HTTPException(status_code=400, detail="Invalid playback_url host.")
+    enforce_rate_limit("streams_write", request.client.host if request.client else "unknown", max_requests=20, window_seconds=60)
+    _require_admin_key(x_admin_key)
+    validate_stream_url(inp.playback_url)
 
-    # 3. Save to database
-    db.set_video_stream(inp.tmdb_id, inp.title, inp.playback_type, inp.playback_url, 1, inp.subtitles)
-    return {"status": "success", "message": f"Authorized stream registered for {inp.title}"}
+    db.set_video_stream(
+        inp.tmdb_id,
+        inp.title,
+        inp.playback_type,
+        inp.playback_url,
+        inp.is_available if inp.is_available is not None else 1,
+        inp.subtitles,
+        source_provider=inp.source_provider or "Custom CDN",
+        license_type=inp.license_type or "owned_or_authorized",
+        license_expires_at=inp.license_expires_at
+    )
+    print(f"[AUDIT] Registered authorized stream tmdb_id={inp.tmdb_id} provider={inp.source_provider} type={inp.playback_type}")
+    return {
+        "status": "success",
+        "message": f"Authorized stream registered for {inp.title}",
+        "stream": db.get_video_stream(inp.tmdb_id)
+    }
 
 @app.get("/api/streams/health")
-def check_streams_health():
-    """Probes default mirror domains on-demand and reports HTTP availability."""
+def check_streams_health(request: Request):
+    """Probes default mirror domains and summarizes registered authorized streams."""
+    enforce_rate_limit("streams_health", request.client.host if request.client else "unknown", max_requests=15, window_seconds=60)
     sample_servers = stream.get_streaming_servers(550, "movie")
     results = []
     for srv in sample_servers:
@@ -771,7 +844,13 @@ def check_streams_health():
             "status_code": status_code,
             "available": ok
         })
-    return {"checked": len(results), "available_count": sum(1 for r in results if r["available"]), "mirrors": results}
+    registered = db.list_video_streams(include_unavailable=True)
+    return {
+        "checked": len(results),
+        "available_count": sum(1 for r in results if r["available"]),
+        "registered_streams_count": len(registered),
+        "mirrors": results
+    }
 
 @app.get("/api/streams/{tmdb_id}")
 def get_stream(tmdb_id: int):
@@ -779,6 +858,66 @@ def get_stream(tmdb_id: int):
     if not st:
         raise HTTPException(status_code=404, detail="No direct stream found for this title")
     return st
+
+@app.delete("/api/streams/{tmdb_id}")
+def remove_custom_stream(
+    tmdb_id: int,
+    request: Request,
+    x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")
+):
+    enforce_rate_limit("streams_write", request.client.host if request.client else "unknown", max_requests=20, window_seconds=60)
+    _require_admin_key(x_admin_key)
+    deleted = db.delete_video_stream(tmdb_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="No registered stream found for this TMDB ID")
+    print(f"[AUDIT] Deleted stream tmdb_id={tmdb_id}")
+    return {"status": "success", "message": f"Stream {tmdb_id} removed"}
+
+# Playback Progress APIs (Unified + User/Episode Isolated)
+@app.post("/api/playback/progress")
+def save_playback_progress(
+    payload: PlaybackProgressInput,
+    request: Request,
+    x_user_id: Optional[str] = Header("default_user", alias="X-User-Id")
+):
+    enforce_rate_limit("playback_progress", request.client.host if request.client else "unknown", max_requests=120, window_seconds=60)
+    uid = x_user_id or "default_user"
+    db.update_playback_progress(
+        payload.tmdb_id,
+        payload.progress_seconds,
+        payload.duration_seconds,
+        user_id=uid,
+        season=payload.season or 1,
+        episode=payload.episode or 1
+    )
+    return {
+        "status": "ok",
+        "tmdb_id": payload.tmdb_id,
+        "season": payload.season or 1,
+        "episode": payload.episode or 1,
+        "progress_seconds": payload.progress_seconds,
+        "duration_seconds": payload.duration_seconds
+    }
+
+@app.get("/api/playback/progress/{tmdb_id}")
+def fetch_playback_progress(
+    tmdb_id: int,
+    season: int = Query(1, ge=1),
+    episode: int = Query(1, ge=1),
+    x_user_id: Optional[str] = Header("default_user", alias="X-User-Id")
+):
+    uid = x_user_id or "default_user"
+    row = db.get_playback_progress(tmdb_id, user_id=uid, season=season, episode=episode)
+    if not row:
+        return {
+            "found": False,
+            "tmdb_id": tmdb_id,
+            "season": season,
+            "episode": episode,
+            "progress_seconds": 0,
+            "duration_seconds": 0
+        }
+    return {"found": True, **row}
 
 # Watchlist Endpoints (Isolated per X-User-Id)
 @app.get("/api/watchlist")

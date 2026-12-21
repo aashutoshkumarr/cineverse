@@ -1032,8 +1032,9 @@ export default function WatchPage() {
                   initialTime={resume_seconds}
                   preferredQuality={selectedQuality}
                   onQualityChange={handleQualityPrefChange}
-                  onProgress={(curr, dur) => updatePlaybackProgress(item.id, curr, dur)}
+                  onProgress={(curr, dur) => updatePlaybackProgress(item.id, curr, dur, season, episode)}
                   onSwitchServer={handleNextServer}
+                  subtitles={direct_stream?.subtitles}
                 />
               ) : (
                 /* Cinema Multi-Server Embed Iframe (Instant t=0ms Parallel Load) */

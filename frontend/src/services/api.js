@@ -400,10 +400,11 @@ export async function addToHistory(item) {
 export async function updatePlaybackProgress(tmdbId, progressSeconds, durationSeconds, season = 1, episode = 1) {
   try {
     if (isBackendCoolingDown()) return null;
-    const res = await fetch(`${API_BASE}/history/${tmdbId}/progress`, {
+    const res = await fetch(`${API_BASE}/playback/progress`, {
       method: "POST",
       headers: getUserHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
+        tmdb_id: Number(tmdbId),
         progress_seconds: progressSeconds,
         duration_seconds: durationSeconds,
         season,
@@ -414,6 +415,48 @@ export async function updatePlaybackProgress(tmdbId, progressSeconds, durationSe
   } catch (e) {
     return null;
   }
+}
+
+export async function fetchRegisteredStreams() {
+  try {
+    return await fetchWithRetry(`${API_BASE}/streams?include_unavailable=true`, 0, 300, 3500);
+  } catch (err) {
+    return { count: 0, streams: [], error: err?.message || "Backend offline" };
+  }
+}
+
+export async function checkStreamsHealth() {
+  return await fetchWithRetry(`${API_BASE}/streams/health`, 0, 300, 8000);
+}
+
+export async function registerAuthorizedStream(payload, adminKey) {
+  const res = await fetch(`${API_BASE}/streams`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Admin-Key": adminKey || ""
+    },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.detail || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+export async function deleteAuthorizedStream(tmdbId, adminKey) {
+  const res = await fetch(`${API_BASE}/streams/${tmdbId}`, {
+    method: "DELETE",
+    headers: {
+      "X-Admin-Key": adminKey || ""
+    }
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.detail || `HTTP ${res.status}`);
+  }
+  return data;
 }
 
 export async function clearHistory() {

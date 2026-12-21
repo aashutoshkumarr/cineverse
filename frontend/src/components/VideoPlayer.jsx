@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from "react";
 import Hls from "hls.js";
-import { Play, Pause, Volume2, VolumeX, Maximize, Loader2, SlidersHorizontal } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Maximize, Loader2, SlidersHorizontal, Subtitles } from "lucide-react";
 
 function parseQualityHeight(label) {
   if (!label || label === "Auto") return null;
@@ -29,7 +29,8 @@ export default function VideoPlayer({
   title = "Now Playing",
   preferredQuality = "Auto",
   onQualityChange = null,
-  onSwitchServer = null
+  onSwitchServer = null,
+  subtitles = null
 }) {
   const videoRef = useRef(null);
   const containerRef = useRef(null);
@@ -51,8 +52,26 @@ export default function VideoPlayer({
   const [activeHeight, setActiveHeight] = useState(null);
   const [nativeResolution, setNativeResolution] = useState(null);
   const [showQualityMenu, setShowQualityMenu] = useState(false);
+  const [hlsSubTracks, setHlsSubTracks] = useState([]);
+  const [activeSubTrack, setActiveSubTrack] = useState(-1);
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const controlsTimeoutRef = useRef(null);
   const preferredQualityRef = useRef(preferredQuality);
+
+  const normalizedSubTracks = React.useMemo(() => {
+    if (!subtitles) return [];
+    if (Array.isArray(subtitles)) {
+      return subtitles.filter((s) => s && s.src).map((s, idx) => ({
+        label: s.label || `Subtitle ${idx + 1}`,
+        lang: s.lang || "en",
+        src: s.src
+      }));
+    }
+    if (typeof subtitles === "string" && subtitles.trim().startsWith("https://")) {
+      return [{ label: "English", lang: "en", src: subtitles.trim() }];
+    }
+    return [];
+  }, [subtitles]);
 
   useEffect(() => {
     preferredQualityRef.current = preferredQuality;
@@ -85,6 +104,8 @@ export default function VideoPlayer({
     setActiveHeight(null);
     setNativeResolution(null);
     setShowQualityMenu(false);
+    setHlsSubTracks([]);
+    setActiveSubTrack(-1);
 
     // Clean up previous HLS instance if any
     if (hlsRef.current) {
@@ -156,6 +177,15 @@ export default function VideoPlayer({
         const lvl = hls.levels?.[data.level];
         if (lvl?.height) {
           setActiveHeight(lvl.height);
+        }
+      });
+
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_event, data) => {
+        const tracks = Array.isArray(data?.subtitleTracks) ? data.subtitleTracks : hls.subtitleTracks || [];
+        setHlsSubTracks(tracks.map((t, i) => ({ id: i, name: t.name || t.lang || `Track ${i + 1}` })));
+        if (tracks.length > 0) {
+          hls.subtitleTrack = 0;
+          setActiveSubTrack(0);
         }
       });
 
@@ -357,6 +387,47 @@ export default function VideoPlayer({
     }
   };
 
+  const toggleCaptions = () => {
+    const next = !captionsEnabled;
+    setCaptionsEnabled(next);
+    if (hlsRef.current && hlsSubTracks.length > 0) {
+      const target = next ? (activeSubTrack >= 0 ? activeSubTrack : 0) : -1;
+      hlsRef.current.subtitleTrack = target;
+      setActiveSubTrack(target);
+    }
+    if (videoRef.current?.textTracks) {
+      for (let i = 0; i < videoRef.current.textTracks.length; i++) {
+        videoRef.current.textTracks[i].mode = next && i === 0 ? "showing" : "hidden";
+      }
+    }
+  };
+
+  const handlePlayerKeyDown = (e) => {
+    if (!videoRef.current) return;
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    const key = String(e.key || "").toLowerCase();
+    if (key === " " || key === "k") {
+      e.preventDefault();
+      togglePlay();
+    } else if (key === "f") {
+      e.preventDefault();
+      toggleFullscreen();
+    } else if (key === "m") {
+      e.preventDefault();
+      toggleMute();
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      videoRef.current.currentTime = Math.min(duration || videoRef.current.duration || 0, videoRef.current.currentTime + 10);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+    } else if (key === "c") {
+      e.preventDefault();
+      toggleCaptions();
+    }
+  };
+
   const formatTime = (secs) => {
     if (!secs || isNaN(secs)) return "00:00";
     const m = Math.floor(secs / 60);
@@ -375,6 +446,8 @@ export default function VideoPlayer({
   return (
     <div
       ref={containerRef}
+      tabIndex={0}
+      onKeyDown={handlePlayerKeyDown}
       onMouseMove={handleMouseMove}
       onMouseLeave={() => isPlaying && setShowControls(false)}
       style={{
@@ -387,7 +460,8 @@ export default function VideoPlayer({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        userSelect: "none"
+        userSelect: "none",
+        outline: "none"
       }}
     >
       <video
@@ -395,6 +469,7 @@ export default function VideoPlayer({
         poster={poster}
         playsInline
         preload="auto"
+        crossOrigin="anonymous"
         style={{
           width: "100%",
           height: "100%",
@@ -403,7 +478,18 @@ export default function VideoPlayer({
           cursor: "pointer"
         }}
         onClick={togglePlay}
-      />
+      >
+        {normalizedSubTracks.map((tr, idx) => (
+          <track
+            key={`${tr.src}-${idx}`}
+            kind="subtitles"
+            label={tr.label}
+            srcLang={tr.lang}
+            src={tr.src}
+            default={idx === 0 && captionsEnabled}
+          />
+        ))}
+      </video>
 
       {/* Top Overlay Header */}
       <div
@@ -586,8 +672,31 @@ export default function VideoPlayer({
             </span>
           </div>
 
-          {/* Right Controls: Quality Selector, Speed Selector & Fullscreen */}
+          {/* Right Controls: Captions, Quality Selector, Speed Selector & Fullscreen */}
           <div style={{ display: "flex", alignItems: "center", gap: "10px", position: "relative" }}>
+            {(normalizedSubTracks.length > 0 || hlsSubTracks.length > 0) && (
+              <button
+                type="button"
+                onClick={toggleCaptions}
+                title="Toggle Subtitles (Shortcut: C)"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  background: captionsEnabled ? "rgba(56, 189, 248, 0.25)" : "rgba(255,255,255,0.1)",
+                  color: captionsEnabled ? "#38bdf8" : "#cbd5e1",
+                  border: captionsEnabled ? "1px solid rgba(56, 189, 248, 0.5)" : "1px solid rgba(255,255,255,0.2)",
+                  borderRadius: "4px",
+                  padding: "3px 7px",
+                  fontSize: "11px",
+                  fontWeight: "700",
+                  cursor: "pointer"
+                }}
+              >
+                <Subtitles size={12} />
+                <span>CC</span>
+              </button>
+            )}
             {/* Quality Menu */}
             <div style={{ position: "relative" }}>
               <button

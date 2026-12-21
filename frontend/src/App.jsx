@@ -7,6 +7,7 @@ import SearchPage from "./pages/SearchPage";
 import WatchPage from "./pages/WatchPage";
 import WatchlistPage from "./pages/WatchlistPage";
 import HistoryPage from "./pages/HistoryPage";
+import AdminStreamsPage from "./pages/AdminStreamsPage";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -35,6 +36,7 @@ export default function App() {
               <Route path="/tv/:id" element={<WatchPage />} />
               <Route path="/watchlist" element={<WatchlistPage />} />
               <Route path="/history" element={<HistoryPage />} />
+              <Route path="/admin" element={<AdminStreamsPage />} />
             </Routes>
           </ErrorBoundary>
         </main>
@@ -49,7 +51,10 @@ export default function App() {
               AI-Powered Discovery • Multi-Server Playback • 2,530+ Movies, Anime &amp; Series • 24/7 Cloud Deployment
             </p>
             <p style={{ fontSize: "11.5px", color: "#475569" }}>
-              Metadata &amp; artwork sourced via TMDB API • Built with FastAPI, React 19 &amp; TF-IDF Cosine Similarity
+              Metadata &amp; artwork sourced via TMDB API • Built with FastAPI, React 19 &amp; TF-IDF Cosine Similarity •{" "}
+              <a href="/admin" style={{ color: "#38bdf8", textDecoration: "none", fontWeight: "600" }}>
+                Stream Manager
+              </a>
             </p>
           </div>
         </footer>

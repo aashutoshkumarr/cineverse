@@ -57,19 +57,20 @@ def get_trailer_url(tmdb_id, media_type="movie", title=None):
 def get_direct_stream(tmdb_id, title=None):
     """
     Returns an authorized full-length custom stream ONLY if explicitly registered in the database.
-    Never returns trailers or test clips as movie streams.
+    Includes provider, subtitles, and license metadata.
     """
     try:
         from backend import database as db
         custom = db.get_video_stream(tmdb_id)
         if custom and custom.get("playback_url"):
             url = custom["playback_url"]
-            if "mux.dev" in url or "BigBuckBunny" in url:
-                return None
             return {
                 "playback_url": url,
                 "playback_type": custom.get("playback_type", "hls" if ".m3u8" in url else "mp4"),
-                "provider": "Custom Cloudflare Stream / CDN"
+                "provider": custom.get("source_provider") or "Authorized Cloud CDN",
+                "subtitles": custom.get("subtitles"),
+                "license_type": custom.get("license_type") or "owned_or_authorized",
+                "license_expires_at": custom.get("license_expires_at")
             }
     except Exception:
         pass
@@ -96,14 +97,15 @@ def get_streaming_servers(tmdb_id, media_type="movie", season=1, episode=1, dire
 
     servers = []
 
-    # If an authorized full-length stream was uploaded to database, offer it as Server 1
-    if direct_url and direct_url.startswith("http") and "mux.dev" not in direct_url and "BigBuckBunny" not in direct_url:
+    # If an authorized full-length stream was registered in database, offer it as Server 1
+    if direct_url and direct_url.startswith("https://"):
         servers.append({
             "id": "cineverse_direct",
             "name": "Server 1",
             "url": direct_url,
             "quality": "1080p",
-            "is_direct": True
+            "is_direct": True,
+            "sandbox_safe": True
         })
 
     # The top live, browser-verified embed-friendly streaming servers
