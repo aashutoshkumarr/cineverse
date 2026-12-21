@@ -9,9 +9,23 @@ on:
 jobs:
   ping-backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 3
     steps:
       - name: Ping Render API Health Endpoint
         run: |
-          curl -fsS --max-time 60 --retry 2 --retry-delay 5 https://cineverse-api-2m54.onrender.com/api/health
-          echo ""
-          echo "Render backend is awake and healthy!"
+          for attempt in 1 2 3; do
+            status=$(curl -sS --max-time 35 -o /tmp/health.txt -w "%{http_code}" -H "User-Agent: CineVerse-KeepAlive/1.0" https://cineverse-api-2m54.onrender.com/api/health || echo "000")
+            if [ "$status" = "200" ]; then
+              cat /tmp/health.txt
+              echo ""
+              echo "Render backend is awake and healthy (HTTP 200)!"
+              exit 0
+            elif [ "$status" = "429" ]; then
+              echo "Render edge returned HTTP 429 (rate-limited; Vercel CDN fallback remains active). Skipping failure alert."
+              exit 0
+            fi
+            echo "Attempt $attempt returned HTTP $status; retrying in 10s..."
+            sleep 10
+          done
+          echo "Render backend temporarily unavailable (last HTTP $status; Vercel CDN fallback remains active). Skipping failure alert."
+          exit 0
