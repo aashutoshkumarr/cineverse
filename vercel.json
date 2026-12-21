@@ -44,6 +44,10 @@
       "destination": "/frontend/dist/assets/$1"
     },
     {
+      "source": "/(catalog\\.json|cineverse-card\\.png|cineverse-card\\.svg|cineverse-logo\\.png|cineverse-logo\\.svg|favicon\\.png|favicon\\.svg|icons\\.svg)",
+      "destination": "/frontend/dist/$1"
+    },
+    {
       "source": "/(.*)",
       "destination": "/frontend/dist/index.html"
     }
