@@ -60,6 +60,19 @@ class TestCineverseBackend(unittest.TestCase):
         # Verify built-in TF-IDF cosine engine works even without pickle files
         self.assertTrue(status.get("catalog_tfidf_ready"))
 
+    def test_recommender_avoids_movie_tv_id_collision(self):
+        # TMDB movie ID 8456 ("Never Back Down") collides with TV ID 8456 ("Shaka Laka Boom Boom").
+        # When querying a movie via TMDB-5000 similarity, TV series must not leak in via ID collision.
+        recs, engine = rec.get_recommendations_with_meta(550, "Fight Club", limit=6)
+        self.assertGreater(len(recs), 0)
+        if engine == "ml_cosine":
+            titles = [str(r.get("title", "")).lower() for r in recs]
+            self.assertNotIn("shaka laka boom boom", titles)
+            self.assertTrue(
+                all(str(r.get("media_type") or "movie").lower() not in ("tv", "series") for r in recs),
+                "ML movie recommendations should not include TV ID collisions"
+            )
+
     def test_database_persistence(self):
         test_user = "test_ci_user"
         test_id = 999999

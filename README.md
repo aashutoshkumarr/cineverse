@@ -19,12 +19,14 @@
     <a href="http://localhost:3001"><b><code>http://localhost:3001</code></b></a>
   </p>
 
+  [![CI](https://github.com/aashutoshkumarr/cineverse/actions/workflows/ci.yml/badge.svg)](https://github.com/aashutoshkumarr/cineverse/actions/workflows/ci.yml)
+  [![GitHub Stars](https://img.shields.io/github/stars/aashutoshkumarr/cineverse?style=social)](https://github.com/aashutoshkumarr/cineverse/stargazers)
+  [![GitHub Issues](https://img.shields.io/github/issues/aashutoshkumarr/cineverse)](https://github.com/aashutoshkumarr/cineverse/issues)
   [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-0.109%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
   [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
   [![Vite](https://img.shields.io/badge/Vite-8.3-646C9A?logo=vite&logoColor=white)](https://vitejs.dev/)
   [![ML Powered](https://img.shields.io/badge/ML-Cosine%20Similarity-f97316)](#machine-learning-recommendation-engine)
-  [![Multi-Server CDN](https://img.shields.io/badge/CDN-Zero--Buffer%20Playback-10b981)](#streaming-architecture)
   [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 </div>
 
@@ -80,10 +82,11 @@ graph TD
     end
 
     subgraph CDNStreams["Global High-Speed CDN Mirrors"]
-        Server1["🚀 Server 1 (vidsrc.su)"]
-        Server2["⚡ Server 2 (vidlink.pro)"]
-        Server3["🌐 Multi-Lang (autoembed.co)"]
-        Server4["🛡️ Server 3 (vidsrc.pm)"]
+        Server1["🚀 Server 1 (vidlink.pro)"]
+        Server2["⚡ Server 2 (vidprime.top)"]
+        Server3["🎬 Server 3 (vidrock.net)"]
+        Server4["🛡️ Server 4 (vidsrc.su)"]
+        Server5["🌐 Multi-Lang (autoembed.me / 2embed.cc)"]
     end
 
     Client --> UI
@@ -105,6 +108,7 @@ graph TD
     StreamRouter --> Server2
     StreamRouter --> Server3
     StreamRouter --> Server4
+    StreamRouter --> Server5
 ```
 
 ---
@@ -173,19 +177,37 @@ cineverse/
 │   ├── index.html                    # Root HTML5 template
 │   └── vite.config.js                # Vite build configuration
 │
+├── 📁 .github/                        # CI/CD workflows, Dependabot & templates
+│   ├── workflows/
+│   │   ├── ci.yml                    # Backend tests, ML eval, frontend lint & build
+│   │   └── keep-alive.yml            # Scheduled Render health ping
+│   ├── ISSUE_TEMPLATE/               # Structured bug & feature request forms
+│   ├── PULL_REQUEST_TEMPLATE.md      # Contributor PR checklist
+│   └── dependabot.yml                # Automated dependency updates
+│
 ├── 📁 docs/
+│   ├── diagrams/
+│   │   └── cineverse-architecture.svg
 │   └── 📁 images/                    # UI screenshots & showcase previews
 │       ├── player-preview.png
 │       ├── episodes-preview.png
-│       ├── browse-preview.png
-│       └── search-cards-preview.png
+│       ├── search-cards-preview.png
+│       └── workflow-diagram.png
 │
-├── 📄 netmirror_catalog.json          # Curated 2,530+ authentic movies, anime & TV series
+├── 📁 tests/
+│   └── test_backend.py               # Automated backend, ML & DB unit tests
+│
+├── 📄 netmirror_catalog.json          # Curated 2,534+ authentic movies, anime & TV series
+├── 📄 evaluate_recommender.py         # Recommendation engine evaluation & latency suite
 ├── 📄 Movie-Recommendation-System.ipynb # ML Training & exploratory analysis notebook
 ├── 📄 START_CINEVERSE.bat             # 1-Click launcher for Windows
 ├── 📄 requirements.txt                # Python backend dependencies
 ├── 📄 Procfile                        # Production process configuration
 ├── 📄 setup.sh                        # Deployment shell script
+├── 📄 LICENSE                         # MIT License
+├── 📄 CONTRIBUTING.md                 # Contribution guide & dev workflow
+├── 📄 CODE_OF_CONDUCT.md              # Contributor Covenant v2.1
+├── 📄 SECURITY.md                     # Vulnerability reporting policy
 └── 📄 README.md                       # Documentation & Project Guide
 ```
 
@@ -195,8 +217,8 @@ cineverse/
 
 | Capability | Implementation | Benefit |
 | :--- | :--- | :--- |
-| **Instant Streaming** | `t = 0ms` parallel iframe mounting (`vidsrc.su`, `vidlink.pro`, `autoembed.co`, `vidsrc.pm`) | NetMirror-style clean 4-pill switcher & zero-wait playback startup |
-| **Anime & Global Shelves** | Dedicated Anime Action, Romance/Ghibli, K-Drama, C-Drama & Bollywood shelves | Curated 2,530+ catalog with alt-title search (`Pawn` / `Dambo`, Anime, Dramas) |
+| **Instant Streaming** | `t = 0ms` parallel iframe mounting (`vidlink.pro`, `vidprime.top`, `vidrock.net`, `vidsrc.su`, `autoembed.me`, `2embed.cc`) | Clean multi-server switcher with sandboxed fallback & fast startup |
+| **Anime & Global Shelves** | Dedicated Anime Action, Romance/Ghibli, K-Drama, C-Drama & Bollywood shelves | Curated 2,534+ catalog with alt-title search (`Pawn` / `Dambo`, Anime, Dramas) |
 | **TV Series Tracking** | Dynamic Season & Episode mapping with authentic episode stills | Real-time multi-season navigation for global & regional series |
 | **Hybrid ML Recommender** | Content-based Cosine Similarity vectors mapped to curated catalog | Guaranteed authentic posters & ratings with zero generic fallbacks |
 | **Infinite Continuous Feed** | `IntersectionObserver` with advance 400px rootMargin pre-loading | Eliminates manual "Load More" buttons for frictionless browsing |
@@ -324,16 +346,43 @@ Open any web browser (Chrome, Edge, Brave, Safari, Firefox) and paste:
 
 ---
 
+## 🧪 Testing & Evaluation
+
+Run the automated checks locally before opening a pull request:
+
+```bash
+# Backend unit tests (catalog, streaming mirrors, ML engine, SQLite persistence)
+python -m unittest discover -s tests -p "test_*.py"
+
+# Recommendation engine benchmark & latency report
+python evaluate_recommender.py
+
+# Frontend linting (oxlint) & production build
+cd frontend
+npm run lint
+npm run build
+```
+
+---
+
 ## 🤝 Contributing
 
 Contributions, issues, and feature requests are welcome!  
-Feel free to check out the [issues page](https://github.com/aashutoshkumarr/cineverse/issues) if you want to contribute.
+Check out [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and guidelines, review our [Code of Conduct](CODE_OF_CONDUCT.md), and browse the [issues page](https://github.com/aashutoshkumarr/cineverse/issues) to get started.
 
 1. Fork the Project
 2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
 3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
 4. Push to the Branch (`git push origin feature/AmazingFeature`)
 5. Open a Pull Request
+
+### Open Areas for Contributors
+- Expand FastAPI endpoint integration tests in `tests/test_backend.py`
+- Resolve `oxlint` warnings in `frontend/src/` (hook dependencies & unused catch bindings)
+- Improve keyboard navigation, focus states, and ARIA accessibility
+- Add offline-first PWA support or enhanced recommendation evaluation metrics
+
+Please report security issues privately following [SECURITY.md](SECURITY.md).
 
 ---
 

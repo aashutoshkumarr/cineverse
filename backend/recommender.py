@@ -148,9 +148,26 @@ def get_recommendations_with_meta(tmdb_id, title=None, limit=12):
         except (ValueError, TypeError):
             pass
 
-    cat_by_id = {int(m.get("id", 0)): m for m in catalog_cache if m.get("id")}
-    cat_by_clean = {str(m.get("clean_title", "")).strip().lower(): m for m in catalog_cache if m.get("clean_title")}
-    cat_by_title = {str(m.get("title", "")).strip().lower(): m for m in catalog_cache if m.get("title")}
+    def _is_movie_item(item):
+        return str(item.get("media_type") or "movie").strip().lower() not in ("tv", "series")
+
+    # Scope TMDB-5000 lookups to movies only — TMDB movie and TV IDs share the same
+    # integer namespace and can collide (e.g., movie 8456 "Never Back Down" vs TV 8456).
+    cat_movies_by_id = {
+        int(m.get("id", 0)): m
+        for m in catalog_cache
+        if m.get("id") and _is_movie_item(m)
+    }
+    cat_movies_by_clean = {
+        str(m.get("clean_title", "")).strip().lower(): m
+        for m in catalog_cache
+        if m.get("clean_title") and _is_movie_item(m)
+    }
+    cat_movies_by_title = {
+        str(m.get("title", "")).strip().lower(): m
+        for m in catalog_cache
+        if m.get("title") and _is_movie_item(m)
+    }
 
     # 1. Try TMDB-5000 .pkl cosine similarity if available
     if _ml_loaded and _movies_df is not None and _similarity is not None:
@@ -175,7 +192,11 @@ def get_recommendations_with_meta(tmdb_id, title=None, limit=12):
                     mid = int(_movies_df.iloc[idx]["movie_id"])
                     mtitle = str(_movies_df.iloc[idx]["title"]).strip().lower()
 
-                    found = cat_by_id.get(mid) or cat_by_clean.get(mtitle) or cat_by_title.get(mtitle)
+                    found = (
+                        cat_movies_by_id.get(mid)
+                        or cat_movies_by_clean.get(mtitle)
+                        or cat_movies_by_title.get(mtitle)
+                    )
                     if found and found.get("id") not in seen_ids:
                         poster = found.get("poster", "")
                         if poster and "unsplash" not in poster:
@@ -193,7 +214,17 @@ def get_recommendations_with_meta(tmdb_id, title=None, limit=12):
         if tmdb_id:
             try:
                 tid_int = int(tmdb_id)
-                target_pair = next(((it, vec) for it, vec in _tfidf_vectors if it.get("id") == tid_int), None)
+                t_low_check = str(title).strip().lower() if title else ""
+                candidate_pair = next(((it, vec) for it, vec in _tfidf_vectors if it.get("id") == tid_int), None)
+                if candidate_pair:
+                    c_it = candidate_pair[0]
+                    c_titles = {
+                        str(c_it.get("clean_title") or "").strip().lower(),
+                        str(c_it.get("title") or "").strip().lower(),
+                    }
+                    # Guard against movie/TV ID collision when caller also provides a title
+                    if not t_low_check or t_low_check in c_titles or any(t_low_check in ct for ct in c_titles if ct):
+                        target_pair = candidate_pair
             except (ValueError, TypeError):
                 pass
         if target_pair is None and title:

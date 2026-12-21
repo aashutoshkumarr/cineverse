@@ -1,0 +1,5 @@
+# Mark exploratory notebook and generated assets as documentation/vendored
+# so GitHub Linguist accurately reflects the Python + React application code.
+*.ipynb linguist-documentation
+netmirror_catalog.json linguist-generated
+frontend/public/catalog.json linguist-generated

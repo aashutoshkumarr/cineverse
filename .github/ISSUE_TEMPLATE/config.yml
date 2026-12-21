@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Live App (Vercel)
+    url: https://cineverse-teal-omega.vercel.app
+    about: Check if the issue reproduces on the live production deployment.
+  - name: Security Policy
+    url: https://github.com/aashutoshkumarr/cineverse/blob/master/SECURITY.md
+    about: Please report security vulnerabilities privately rather than opening a public issue.

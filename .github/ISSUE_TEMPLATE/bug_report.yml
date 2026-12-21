@@ -1,0 +1,56 @@
+name: Bug report
+description: Report a bug, broken playback mirror, or unexpected behavior in Cineverse
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping improve Cineverse! Please fill out the details below so we can reproduce and fix the issue quickly.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+      placeholder: Describe the issue...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce this?
+      placeholder: |
+        1. Open '...'
+        2. Search or click on '...'
+        3. See error '...'
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Frontend UI / React
+        - Backend API / FastAPI
+        - Streaming player / mirrors
+        - ML Recommender
+        - Deployment / CI
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser / OS / Live URL or local dev
+      placeholder: Chrome 130, Windows 11, live Vercel deployment
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or console logs
+      description: Optional screenshots, network errors, or traceback output (redact any API keys).
