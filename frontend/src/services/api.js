@@ -6,6 +6,7 @@ import {
   getFallbackRecommendations,
   getFallbackSearch,
   getFallbackShelves,
+  loadStaticCatalog,
   readLocalList,
   writeLocalList
 } from "./catalogFallback";
@@ -49,16 +50,28 @@ function getUserHeaders(extra = {}) {
 }
 
 let backendCooldownUntil = 0;
+let wakePingInFlight = false;
 
 function isBackendCoolingDown() {
   return Date.now() < backendCooldownUntil;
 }
 
-function triggerBackendCooldown(ms = 45000) {
+function triggerBackendCooldown(ms = 45000, wakeSilently = false) {
   backendCooldownUntil = Date.now() + ms;
+  if (wakeSilently && !wakePingInFlight && typeof fetch === "function") {
+    wakePingInFlight = true;
+    fetch(`${API_BASE}/health`)
+      .then((res) => {
+        if (res.ok) backendCooldownUntil = 0;
+      })
+      .catch(() => {})
+      .finally(() => {
+        wakePingInFlight = false;
+      });
+  }
 }
 
-async function fetchWithRetry(url, retries = 1, delayMs = 600, timeoutMs = 6500, headers = {}) {
+async function fetchWithRetry(url, retries = 1, delayMs = 600, timeoutMs = 2200, headers = {}) {
   if (isBackendCoolingDown()) {
     throw new Error("Backend cooldown active");
   }
@@ -95,7 +108,7 @@ async function fetchWithRetry(url, retries = 1, delayMs = 600, timeoutMs = 6500,
     }
   }
   if (lastError && lastError.name === "AbortError") {
-    triggerBackendCooldown(30000);
+    triggerBackendCooldown(30000, true);
   }
   throw lastError;
 }
@@ -134,6 +147,7 @@ export function getCachedShelves() {
 }
 
 export async function fetchMovies(page = 1, limit = 24, country = "All", category = "All", language = "All") {
+  loadStaticCatalog().catch(() => {});
   try {
     const params = new URLSearchParams({
       page: String(page),
@@ -142,7 +156,7 @@ export async function fetchMovies(page = 1, limit = 24, country = "All", categor
       category,
       language
     });
-    const data = await fetchWithRetry(`${API_BASE}/movies?${params}`, 0, 500, 6000);
+    const data = await fetchWithRetry(`${API_BASE}/movies?${params}`, 0, 300, 2000);
     if (page === 1 && country === "All" && category === "All" && language === "All" && Array.isArray(data?.results) && data.results.length > 0) {
       try {
         localStorage.setItem("cineverse_cache_feed_v1", JSON.stringify({ ...data, ts: Date.now() }));
@@ -156,8 +170,9 @@ export async function fetchMovies(page = 1, limit = 24, country = "All", categor
 }
 
 export async function fetchShelves() {
+  loadStaticCatalog().catch(() => {});
   try {
-    const data = await fetchWithRetry(`${API_BASE}/shelves`, 0, 500, 6000, getUserHeaders());
+    const data = await fetchWithRetry(`${API_BASE}/shelves`, 0, 300, 2000, getUserHeaders());
     if (Array.isArray(data) && data.length > 0) {
       try {
         localStorage.setItem("cineverse_cache_shelves_v1", JSON.stringify({ data, ts: Date.now() }));
@@ -171,9 +186,10 @@ export async function fetchShelves() {
 }
 
 export async function searchMovies(q, lang = "All") {
+  loadStaticCatalog().catch(() => {});
   try {
     const langParam = lang && lang !== "All" ? `&lang=${encodeURIComponent(lang)}` : "";
-    return await fetchWithRetry(`${API_BASE}/search?q=${encodeURIComponent(q)}${langParam}`, 0, 500, 6500);
+    return await fetchWithRetry(`${API_BASE}/search?q=${encodeURIComponent(q)}${langParam}`, 0, 300, 2500);
   } catch (err) {
     console.warn("searchMovies using CDN catalog fallback:", err?.message || err);
     return await getFallbackSearch(q, lang);
@@ -183,13 +199,14 @@ export async function searchMovies(q, lang = "All") {
 export async function fetchMovieBackdrop(id, type = "") {
   try {
     const typeQuery = (type && type !== "null" && type !== "undefined") ? `&type=${type}` : "";
-    return await fetchWithRetry(`${API_BASE}/movie/${id}?lite=true${typeQuery}`, 0, 500, 4500);
+    return await fetchWithRetry(`${API_BASE}/movie/${id}?lite=true${typeQuery}`, 0, 300, 2000);
   } catch (_) {
     return null;
   }
 }
 
 export async function fetchMovieDetail(id, type = "", s = 1, e = 1, lang = "", sub = "") {
+  loadStaticCatalog().catch(() => {});
   const cacheKey = `cineverse_detail_v3_${id}_${type || ""}_${s}_${lang || ""}_${sub || ""}`;
   try {
     const cachedRaw = sessionStorage.getItem(cacheKey);
@@ -205,7 +222,7 @@ export async function fetchMovieDetail(id, type = "", s = 1, e = 1, lang = "", s
     const typeQuery = (type && type !== "null" && type !== "undefined") ? `&type=${type}` : "";
     const langQuery = lang ? `&lang=${encodeURIComponent(lang)}` : "";
     const subQuery = sub ? `&sub=${encodeURIComponent(sub)}` : "";
-    const data = await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}${langQuery}${subQuery}`, 0, 500, 7500, getUserHeaders());
+    const data = await fetchWithRetry(`${API_BASE}/movie/${id}?s=${s}&e=${e}${typeQuery}${langQuery}${subQuery}`, 0, 300, 2200, getUserHeaders());
     if (data && data.item) {
       try {
         sessionStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() }));
@@ -222,7 +239,7 @@ export async function fetchRecommendations(id, title) {
   try {
     const params = new URLSearchParams();
     if (title) params.append("title", title);
-    const data = await fetchWithRetry(`${API_BASE}/recommend/${id}?${params}`, 0, 500, 5500);
+    const data = await fetchWithRetry(`${API_BASE}/recommend/${id}?${params}`, 0, 300, 2000);
     if (Array.isArray(data)) return data;
     return Array.isArray(data?.results) ? data.results : [];
   } catch (err) {
@@ -296,7 +313,7 @@ export function getPersonalHeroSignals() {
 export async function fetchWatchlist() {
   const localKey = buildLocalWatchlistKey(getUserId());
   try {
-    const data = await fetchWithRetry(`${API_BASE}/watchlist`, 0, 400, 5000, getUserHeaders());
+    const data = await fetchWithRetry(`${API_BASE}/watchlist`, 0, 300, 2000, getUserHeaders());
     if (Array.isArray(data)) {
       writeLocalList(localKey, data);
       return data;
@@ -347,7 +364,7 @@ export async function removeFromWatchlist(id) {
 export async function fetchHistory() {
   const localKey = buildLocalHistoryKey(getUserId());
   try {
-    const data = await fetchWithRetry(`${API_BASE}/history`, 0, 400, 5000, getUserHeaders());
+    const data = await fetchWithRetry(`${API_BASE}/history`, 0, 300, 2000, getUserHeaders());
     if (Array.isArray(data)) {
       writeLocalList(localKey, data);
       return data;
