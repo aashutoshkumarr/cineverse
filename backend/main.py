@@ -139,6 +139,15 @@ def _require_admin_key(x_admin_key: Optional[str]):
     if not x_admin_key or x_admin_key != admin_secret:
         raise HTTPException(status_code=403, detail="Forbidden: Invalid or missing X-Admin-Key")
 
+def _is_restricted_ip(ip_obj) -> bool:
+    if getattr(ip_obj, "ipv4_mapped", None) is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_multicast:
+        return True
+    if ip_obj.is_reserved and not ip_obj.is_global:
+        return True
+    return False
+
 def validate_stream_url(raw_url: str):
     """Validates HTTPS scheme, hostname, and blocks private/loopback/link-local SSRF targets."""
     parsed = urlparse((raw_url or "").strip())
@@ -149,7 +158,7 @@ def validate_stream_url(raw_url: str):
         raise HTTPException(status_code=400, detail="Invalid or restricted stream host.")
     try:
         ip_obj = ipaddress.ip_address(host)
-        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
+        if _is_restricted_ip(ip_obj):
             raise HTTPException(status_code=400, detail="Private or internal IP addresses are blocked (SSRF protection).")
         return
     except ValueError:
@@ -159,7 +168,7 @@ def validate_stream_url(raw_url: str):
         for info in infos:
             addr = info[4][0]
             ip_obj = ipaddress.ip_address(addr)
-            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
+            if _is_restricted_ip(ip_obj):
                 raise HTTPException(status_code=400, detail="Stream host resolves to a restricted internal IP (SSRF protection).")
     except socket.gaierror:
         pass
