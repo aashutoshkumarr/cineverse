@@ -125,10 +125,10 @@ function buildProviderEmbedUrl(serverId, tmdbId, mediaType = "movie", season = 1
 
 function buildInstantServers(tmdbId, mediaType = "movie", season = 1, episode = 1, lang = "", sub = "") {
   return [
-    { id: "vidlink", name: "Server 1", url: buildProviderEmbedUrl("vidlink", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
+    { id: "vidsrc_su", name: "Server 1", url: buildProviderEmbedUrl("vidsrc_su", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
     { id: "vidsrc_pm", name: "Server 2", url: buildProviderEmbedUrl("vidsrc_pm", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
-    { id: "vidrock", name: "Server 3", url: buildProviderEmbedUrl("vidrock", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
-    { id: "vidsrc_su", name: "Server 4", url: buildProviderEmbedUrl("vidsrc_su", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
+    { id: "autoembed", name: "Server 3", url: buildProviderEmbedUrl("autoembed", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
+    { id: "vidlink", name: "Server 4", url: buildProviderEmbedUrl("vidlink", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: true },
     { id: "two_embed", name: "Server 5", url: buildProviderEmbedUrl("two_embed", tmdbId, mediaType, season, episode, lang, sub), sandbox_safe: false }
   ];
 }
@@ -169,7 +169,7 @@ export default function WatchPage() {
   
   const getInitialServer = () => {
     try {
-      const saved = localStorage.getItem("cineverse_preferred_server_v3");
+      const saved = localStorage.getItem("cineverse_preferred_server_v4");
       if (saved !== null) {
         const idx = parseInt(saved, 10);
         if (!isNaN(idx) && idx >= 0 && idx < 9) return idx;
@@ -247,7 +247,7 @@ export default function WatchPage() {
     setIframeLoading(true);
     showToast(`Switched to Server ${idx + 1}`);
     try {
-      localStorage.setItem("cineverse_preferred_server_v3", idx.toString());
+      localStorage.setItem("cineverse_preferred_server_v4", idx.toString());
     } catch (_) {}
   };
 
@@ -505,7 +505,7 @@ export default function WatchPage() {
   const currentEmbedUrl = buildEpisodeEmbedUrl(activeSrvObj, realTmdbId, effectiveMediaType, season, episode, activeLanguage, selectedSub);
   const safeEmbedUrl = isTrustedEmbedUrl(currentEmbedUrl) ? currentEmbedUrl : "";
   const directStreamUrl = direct_stream?.playback_url || null;
-  const hdServerIdx = streaming_servers.findIndex((s) => s.id === "vidrock");
+  const hdServerIdx = streaming_servers.findIndex((s) => s.id === "vidsrc_su");
 
   // Grounded Season & Episode mapping with authentic season posters and episode stills
   const activeSeasonObj = (effectiveSeasons && effectiveSeasons.length > 0) ? (effectiveSeasons.find((s) => s.season === season) || effectiveSeasons[0]) : null;
@@ -549,10 +549,10 @@ export default function WatchPage() {
   };
 
   const primaryServerTabs = [
-    { label: "Server 1", idx: 0 },
+    { label: "Server 1 (1080p)", idx: 0 },
     { label: "Server 2", idx: 1 < streaming_servers.length ? 1 : 0 },
-    { label: "HD Quality Server", idx: 2 < streaming_servers.length ? 2 : 0 },
-    { label: "Server 3", idx: 3 < streaming_servers.length ? 3 : 0 }
+    { label: "Server 3", idx: 2 < streaming_servers.length ? 2 : 0 },
+    { label: "Server 4", idx: 3 < streaming_servers.length ? 3 : 0 }
   ].filter((t, i, arr) => t.idx < streaming_servers.length && arr.findIndex((x) => x.idx === t.idx) === i);
 
   const primaryIdxSet = new Set(primaryServerTabs.map((t) => t.idx));
@@ -1347,13 +1347,13 @@ export default function WatchPage() {
                         color: "#facc15",
                         border: "1px solid rgba(250, 204, 21, 0.4)"
                       }}
-                      title="Switch to VidRock 1080p HD Quality Server"
+                      title="Switch to Server 1 (1080p / 4K HD)"
                     >
-                      <Sparkles size={13} /> HD Quality Server
+                      <Sparkles size={13} /> 1080p HD Server
                     </button>
                   )}
-                  <span style={{ fontSize: "11.5px", color: "#94a3b8", fontWeight: "600" }} title="Use the gear icon inside the player to pick 360p/720p/1080p">
-                    Resolution: <strong style={{ color: "#cbd5e1" }}>⚙️ inside player</strong>
+                  <span style={{ fontSize: "11.5px", color: "#94a3b8", fontWeight: "600" }} title="Click the gear icon inside the player to pick 1080p / 720p / 360p">
+                    1080p/4K: <strong style={{ color: "#38bdf8" }}>⚙️ inside player</strong>
                   </span>
                 </>
               )}

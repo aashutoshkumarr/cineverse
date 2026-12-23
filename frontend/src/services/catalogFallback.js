@@ -318,10 +318,10 @@ export async function getFallbackMovieDetail(id, type = "", s = 1, lang = "", su
   const autoembedParam = audioIso ? `?lang=${audioIso}` : "";
 
   const streamingServers = [
-    { id: "vidlink", name: "Server 1", url: (mediaType === "movie" ? `https://vidlink.pro/movie/${item.id}` : `https://vidlink.pro/tv/${item.id}/${s}/1`) + vidlinkParam, quality: "1080p", is_direct: false, sandbox_safe: true },
+    { id: "vidsrc_su", name: "Server 1", url: `https://vidsrc.su/embed/${mPrefix}/${item.id}${tvSuffix}${dsParam}`, quality: "1080p", is_direct: false, sandbox_safe: true },
     { id: "vidsrc_pm", name: "Server 2", url: (mediaType === "movie" ? `https://vidprime.top/movie/${item.id}` : `https://vidprime.top/tv/${item.id}/${s}/1`) + dsParam, quality: "1080p", is_direct: false, sandbox_safe: true },
-    { id: "vidrock", name: "Server 3", url: mediaType === "movie" ? `https://vidrock.net/movie/${item.id}` : `https://vidrock.net/tv/${item.id}/${s}/1`, quality: "1080p", is_direct: false, sandbox_safe: true },
-    { id: "vidsrc_su", name: "Server 4", url: `https://vidsrc.su/embed/${mPrefix}/${item.id}${tvSuffix}${dsParam}`, quality: "1080p", is_direct: false, sandbox_safe: true },
+    { id: "autoembed", name: "Server 3", url: (mediaType === "movie" ? `https://autoembed.me/movie/tmdb/${item.id}` : `https://autoembed.me/tv/tmdb/${item.id}-${s}-1`) + autoembedParam, quality: "1080p", is_direct: false, sandbox_safe: true },
+    { id: "vidlink", name: "Server 4", url: (mediaType === "movie" ? `https://vidlink.pro/movie/${item.id}` : `https://vidlink.pro/tv/${item.id}/${s}/1`) + vidlinkParam, quality: "1080p", is_direct: false, sandbox_safe: true },
     { id: "two_embed", name: "Server 5", url: mediaType === "movie" ? `https://www.2embed.cc/embed/${item.id}` : `https://www.2embed.cc/embedtv/${item.id}?s=${s}&e=1`, quality: "1080p", is_direct: false, sandbox_safe: false }
   ];
 
